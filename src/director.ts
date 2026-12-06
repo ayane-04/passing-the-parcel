@@ -1,4 +1,4 @@
-import { effect, signal } from "@preact/signals";
+import { effect, signal, untracked } from "@preact/signals";
 import type { Phase, Reaction, TableView } from "../shared/protocol.ts";
 import { muted } from "./prefs.ts";
 import { audio, loadAudio, stage } from "./stage-host.ts";
@@ -49,6 +49,18 @@ function tearSound(): void {
   if (now - lastTearSound < 110) return;
   lastTearSound = now;
   audio.value?.sfx("tear");
+}
+
+function startHurry(): void {
+  clearHurry();
+  hurryTimers.push(
+    setTimeout(() => {
+      hurry.value = true;
+      stage.value?.nudge("hurry");
+      audio.value?.sfx("tick");
+    }, 2200),
+    setTimeout(() => audio.value?.sfx("tick"), 2900),
+  );
 }
 
 function clearHurry(): void {
@@ -170,6 +182,7 @@ function enterPhase(v: TableView, previous: Phase | null): void {
       tearProgress.value = 0;
       s?.setFocus(false);
       if (previous !== "passing") say(holder.value === me ? "The music's playing and you have the parcel. Pass it on." : `The music's playing. ${seatName(holder.value)} has the parcel.`);
+      if (holder.value === me) startHurry();
       break;
     case "unwrapping": {
       clearHurry();
@@ -258,12 +271,14 @@ export function startDirector(): () => void {
     effect(() => {
       const v = view.value;
       if (!v) return;
-      const previous = lastPhase;
-      if (v.phase !== previous) {
-        lastPhase = v.phase;
-        enterPhase(v, previous);
-      }
-      syncMusic();
+      untracked(() => {
+        const previous = lastPhase;
+        if (v.phase !== previous) {
+          lastPhase = v.phase;
+          enterPhase(v, previous);
+        }
+        syncMusic();
+      });
     }),
   );
 
@@ -292,18 +307,10 @@ export function startDirector(): () => void {
         }
         if (event.from === me && event.auto) audio.value?.sfx("pass");
         if (event.to === me) {
-          clearHurry();
           audio.value?.sfx("catch");
           vibrate(15);
           stage.value?.nudge("catch");
-          hurryTimers.push(
-            setTimeout(() => {
-              hurry.value = true;
-              stage.value?.nudge("hurry");
-              audio.value?.sfx("tick");
-            }, 2200),
-            setTimeout(() => audio.value?.sfx("tick"), 2900),
-          );
+          startHurry();
         } else if (event.from === me) {
           clearHurry();
         }
