@@ -148,6 +148,23 @@ test("notes keep their authors, house notes stay anonymous, and the prize credit
   assert.equal(credits.filter((c) => c.by === null).length, 1);
 });
 
+test("nobody unwraps their own note while someone else's is still inside", () => {
+  for (let seed = 30; seed < 70; seed += 1) {
+    const { host, table, ids } = setup(seed, 3, 0);
+    ids.forEach((id, i) => table.wrap(id, `note ${i}`));
+    table.configure(ids[0], { layers: 3 });
+    autoplay(table, host, ids.map((id) => ({ id, reactMs: 500 })), seeded(seed));
+    table.start(ids[0]);
+    host.advance(15 * 60_000);
+    const view = lastView(host);
+    assert.equal(view.phase, "finished");
+    for (const reveal of view.history.filter((r) => !r.final)) {
+      const own = `note ${ids.indexOf(reveal.holder)}`;
+      assert.notEqual(reveal.text, own, `seed ${seed}: ${reveal.holder} unwrapped their own note`);
+    }
+  }
+});
+
 test("notes and the prize never appear in a view before they are unwrapped", () => {
   const { host, table, ids } = setup(16, 2, 0);
   table.wrap(ids[1], "Secret dare");

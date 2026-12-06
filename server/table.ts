@@ -523,6 +523,7 @@ export class Table {
   private finishUnwrap(): void {
     if (this.phase !== "unwrapping" || !this.parcel) return;
     this.clearTimers();
+    this.avoidOwnNote(this.parcel.holder);
     const layer = this.layers.shift();
     if (!layer) return;
     this.unwrapped.push(layer);
@@ -546,6 +547,21 @@ export class Table {
       }, TIMING.revealTimeout);
     }
     this.publish();
+  }
+
+  private avoidOwnNote(holderId: string): void {
+    const top = this.layers[0];
+    if (!top || top.final) return;
+    const waiting = (layer: Layer) => (layer.by ? (this.seatById(layer.by)?.turns ?? Infinity) : Infinity);
+    let best = -1;
+    this.layers.forEach((layer, i) => {
+      if (layer.final || layer.by === holderId) return;
+      if (best < 0 || waiting(layer) < waiting(this.layers[best])) best = i;
+    });
+    if (best < 1) return;
+    const chosen = this.layers[best];
+    this.layers[0] = { ...chosen, paper: top.paper };
+    this.layers[best] = { ...top, paper: chosen.paper };
   }
 
   private passFrom(id: string, auto: boolean): boolean {
