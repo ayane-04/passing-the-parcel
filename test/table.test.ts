@@ -85,6 +85,15 @@ test("the music stops on whoever has had the fewest turns", () => {
   assert.deepEqual(counts, [2, 2, 2]);
 });
 
+test("even someone who passes instantly gets caught once the music is overdue", () => {
+  const { host, table, ids } = setup(23, 1, 2);
+  table.configure(ids[0], { layers: 3 });
+  autoplay(table, host, [{ id: ids[0], reactMs: 90 }], seeded(4));
+  table.start(ids[0]);
+  host.advance(4 * 60_000);
+  assert.equal(lastView(host).phase, "finished");
+});
+
 test("only the holder can pass, and only while the music plays", () => {
   const { host, table, ids } = setup(11, 2, 0);
   table.start(ids[0]);

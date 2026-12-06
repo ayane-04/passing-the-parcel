@@ -33,6 +33,7 @@ export const TIMING = {
   round: [3500, 9000],
   stopAfterLanding: [120, 450],
   stopIfHolding: [0, 300],
+  stopWhenOverdue: [0, 60],
   armGrace: 12000,
   unwrapTimeout: 30000,
   unwrapTimeoutAway: 8000,
@@ -486,7 +487,7 @@ export class Table {
     this.graceTimer = this.host.setTimer(() => {
       this.graceTimer = null;
       this.forced = true;
-      this.considerStop(TIMING.stopAfterLanding);
+      this.considerStop(TIMING.stopWhenOverdue);
     }, TIMING.armGrace);
     this.considerStop(TIMING.stopIfHolding);
   }
@@ -575,7 +576,7 @@ export class Table {
     this.parcel.passes += 1;
     this.host.broadcast({ t: "pass", from: id, to: target.id, at: now, passes: this.parcel.passes, km: Math.round(this.parcel.km), auto });
     this.scheduleHold(target.id);
-    if (this.armed) this.considerStop(TIMING.stopAfterLanding);
+    if (this.armed) this.considerStop(this.forced ? TIMING.stopWhenOverdue : TIMING.stopAfterLanding);
     return true;
   }
 

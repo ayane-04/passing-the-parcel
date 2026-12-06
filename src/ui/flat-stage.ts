@@ -44,7 +44,12 @@ export function createFlatStage(container: HTMLElement): Stage {
   const layout = () => {
     root.dataset.mode = mode;
     const anchors = new Map<string, Point>();
-    seats.forEach((seat, i) => anchors.set(seat.id, seatPoint(i)));
+    seats.forEach((seat, i) => {
+      const p = seatPoint(i);
+      const dot = table.children[i] as HTMLElement | undefined;
+      if (dot) dot.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+      anchors.set(seat.id, { x: p.x, y: p.y + 18 });
+    });
     for (const listener of anchorListeners) listener(anchors);
     const { cx, cy } = free();
     let at: Point = { x: cx, y: cy };
@@ -102,14 +107,7 @@ export function createFlatStage(container: HTMLElement): Stage {
           return dot;
         }),
       );
-      requestAnimationFrame(() => {
-        next.forEach((_, i) => {
-          const dot = table.children[i] as HTMLElement | undefined;
-          const p = seatPoint(i);
-          if (dot) dot.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
-        });
-        layout();
-      });
+      layout();
     },
     onAnchors(listener) {
       anchorListeners.add(listener);
