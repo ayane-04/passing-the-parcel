@@ -1,5 +1,6 @@
 import { slipVisible } from "../director.ts";
 import { actions, isHost, km, myId, passCount, seatName, view } from "../store.ts";
+import { Confetti } from "./confetti.tsx";
 import { Reactions } from "./play.tsx";
 
 function journey(passes: number, distance: number, cities: string[]): string {
@@ -19,6 +20,7 @@ export function Finish() {
   const credits = v.credits ?? [];
   return (
     <main class="panel finish" data-occlude="auto">
+      {slipVisible.value && <Confetti />}
       {slipVisible.value && prize && (
         <article class="slip slip-prize" aria-labelledby="prize-head">
           <p class="slip-head" id="prize-head">

@@ -34,6 +34,7 @@ let phaseTimers: ReturnType<typeof setTimeout>[] = [];
 let lastTearSound = 0;
 let floatKey = 0;
 let musicOn = false;
+let lastSeatCount = 0;
 
 function say(text: string): void {
   announcement.value = "";
@@ -240,6 +241,8 @@ export function startDirector(): () => void {
         return;
       }
       const key = `${myId.value}|${v.seats.map((seat) => `${seat.id}:${seat.color}`).join(",")}`;
+      if (lastSeatsKey && v.seats.length > lastSeatCount) untracked(() => audio.value?.sfx("join"));
+      lastSeatCount = v.seats.length;
       if (key !== lastSeatsKey) {
         lastSeatsKey = key;
         s.setSeats(v.seats.map(({ id, color }) => ({ id, color })), myId.value);
