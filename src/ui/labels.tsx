@@ -16,7 +16,7 @@ export function SeatLabels() {
         return (
           <div key={seat.id} class={classes.join(" ")} style={{ transform: `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)` }}>
             <span class="label-name">{seat.id === myId.value ? "You" : seat.name}</span>
-            {seat.city && <span class="label-city">{seat.city}</span>}
+            {seat.city && !seat.bot && <span class="label-city">{seat.city}</span>}
           </div>
         );
       })}

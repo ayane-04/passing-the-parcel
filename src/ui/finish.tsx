@@ -42,7 +42,7 @@ export function Finish() {
         </ol>
         <p class="muted">{journey(passCount.value, km.value, cities)}</p>
       </section>
-      <div class="dock dock-lobby">
+      <div class="dock-lobby">
         {isHost.value ? (
           <button class="btn btn-primary btn-big" onClick={() => actions.again()}>
             Wrap another parcel

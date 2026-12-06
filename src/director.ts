@@ -192,9 +192,9 @@ function enterPhase(v: TableView, previous: Phase | null): void {
     }
     case "reveal":
     case "finished": {
-      s?.setFocus(true);
       const fresh = previous === null || previous === "lobby";
       const show = () => {
+        stage.value?.setFocus(v.phase === "finished");
         slipVisible.value = true;
         audio.value?.sfx(v.phase === "finished" ? "prize" : "reveal");
         const reveal = v.reveal;

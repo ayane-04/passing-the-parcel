@@ -195,6 +195,9 @@ function People() {
           </li>
         ))}
       </ul>
+      {host && v.seats.length < 2 && (
+        <p class="fine">On your own? Add a house guest to pass the parcel with, or open a second seat in a new window.</p>
+      )}
     </section>
   );
 }
@@ -212,23 +215,22 @@ export function Lobby() {
       <MyLayer />
       {host && <HostSettings />}
       <People />
-      <div class="dock dock-lobby">
+      <div class="dock-lobby">
         {host ? (
           <>
             <button class="btn btn-primary btn-big" disabled={alone} onClick={() => actions.start()}>
               Start the music
             </button>
-            <div class="form-row center">
+            <div class="dock-links">
               {v.seats.length < 10 && (
-                <button class="btn btn-small btn-quiet" onClick={() => actions.addGuest()}>
+                <button class="link" onClick={() => actions.addGuest()}>
                   Add a house guest
                 </button>
               )}
-              <button class="btn btn-small btn-quiet" onClick={openSecondSeat}>
+              <button class="link" onClick={openSecondSeat}>
                 Open a second seat
               </button>
             </div>
-            {alone && <p class="fine center">On your own? Add a house guest, or open a second seat in a new window.</p>}
           </>
         ) : (
           <p class="waiting">{hostName} will start the music when everyone's in.</p>

@@ -9,5 +9,9 @@ export default defineConfig({
   },
   server: {
     open: false,
+    // netlify dev hands every unclaimed path to Netlify Server, so the page is served here and only /api goes through it.
+    proxy: {
+      "/api": { target: "http://localhost:8888", ws: true },
+    },
   },
 });
