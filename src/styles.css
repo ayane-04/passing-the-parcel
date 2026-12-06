@@ -358,6 +358,12 @@ textarea {
   max-width: 420px;
 }
 
+.solo-link {
+  justify-self: start;
+  margin-top: -6px;
+  color: rgba(246, 238, 223, 0.85);
+}
+
 .code-form {
   display: grid;
   gap: 6px;

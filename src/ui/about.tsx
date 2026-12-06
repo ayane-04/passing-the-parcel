@@ -15,6 +15,8 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
         The server does, so nobody can peek at a note or time their grab. It also makes sure everyone gets a turn before anyone gets a second one, the way a
         good aunt would.
       </p>
+      <h3>On your own?</h3>
+      <p>House guests can fill the empty chairs. They pass the parcel along, but the music only ever stops on people.</p>
       <h3>Playing apart</h3>
       <p>Everyone can be in a different city. Put the table on a video call and the parcel still goes round, and the end screen tells you how far it travelled.</p>
       <h3>Under the hood</h3>

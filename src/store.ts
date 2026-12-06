@@ -87,6 +87,8 @@ export const pending = signal<"create" | "join" | "resume" | null>(null);
 export const problem = signal<string | null>(null);
 export const lostTable = signal<string | null>(null);
 
+let seatGuestsOnArrival = false;
+
 export const myId = computed(() => ticket.value?.id ?? null);
 export const me = computed(() => view.value?.seats.find((s) => s.id === myId.value) ?? null);
 export const isHost = computed(() => !!myId.value && view.value?.host === myId.value);
@@ -132,6 +134,11 @@ function handle(msg: ServerMessage): void {
         settle({ code: msg.view.code, id: msg.you.id, token: msg.you.token });
         adopt(msg.view);
       });
+      if (seatGuestsOnArrival) {
+        seatGuestsOnArrival = false;
+        for (let i = 0; i < 3; i += 1) link.send({ t: "guest", add: true });
+        link.send({ t: "settings", layers: 4 });
+      }
       return;
     case "view":
       if (!view.value || msg.view.code !== view.value.code || msg.view.rev >= view.value.rev) adopt(msg.view);
@@ -199,9 +206,10 @@ function send(msg: ClientMessage): boolean {
 }
 
 export const actions = {
-  create(name: string, shareCity: boolean) {
+  create(name: string, shareCity: boolean, withGuests = false) {
     rememberName(name);
     problem.value = null;
+    seatGuestsOnArrival = withGuests;
     if (send({ t: "create", name, city: shareCity })) pending.value = "create";
   },
   join(code: string, name: string, shareCity: boolean) {

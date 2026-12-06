@@ -5,10 +5,11 @@ import { actions, myCity, pending, problem, savedName, status } from "../store.t
 interface Props {
   mode: "create" | "join";
   code?: string;
+  solo?: boolean;
   onBack?: () => void;
 }
 
-export function NameForm({ mode, code, onBack }: Props) {
+export function NameForm({ mode, code, solo = false, onBack }: Props) {
   const [name, setName] = useState(savedName());
   const [share, setShare] = useState(true);
   const city = myCity.value;
@@ -19,7 +20,7 @@ export function NameForm({ mode, code, onBack }: Props) {
     event.preventDefault();
     const clean = name.trim();
     if (!clean || busy) return;
-    if (mode === "create") actions.create(clean, share && !!city);
+    if (mode === "create") actions.create(clean, share && !!city, solo);
     else if (code) actions.join(code, clean, share && !!city);
   };
 
@@ -56,7 +57,7 @@ export function NameForm({ mode, code, onBack }: Props) {
           </button>
         )}
         <button class="btn btn-primary" disabled={busy || offline}>
-          {offline ? "Connecting…" : mode === "create" ? "Open the table" : "Take a seat"}
+          {offline ? "Connecting…" : mode === "join" ? "Take a seat" : solo ? "Sit down with the guests" : "Open the table"}
         </button>
       </div>
     </form>

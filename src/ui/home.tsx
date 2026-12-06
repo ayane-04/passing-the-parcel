@@ -4,7 +4,7 @@ import { HowItWorks } from "./about.tsx";
 import { NameForm } from "./name-form.tsx";
 
 export function Home({ lost }: { lost: string | null }) {
-  const [naming, setNaming] = useState(false);
+  const [naming, setNaming] = useState<"table" | "solo" | null>(null);
   const [code, setCode] = useState("");
   const [about, setAbout] = useState(false);
 
@@ -29,11 +29,14 @@ export function Home({ lost }: { lost: string | null }) {
       {lost && <p class="notice">Table {lost} has closed. Open a new one or join another.</p>}
 
       {naming ? (
-        <NameForm mode="create" onBack={() => setNaming(false)} />
+        <NameForm mode="create" solo={naming === "solo"} onBack={() => setNaming(null)} />
       ) : (
         <div class="home-actions">
-          <button class="btn btn-primary btn-big" onClick={() => setNaming(true)}>
+          <button class="btn btn-primary btn-big" onClick={() => setNaming("table")}>
             Open a table
+          </button>
+          <button class="link solo-link" onClick={() => setNaming("solo")}>
+            Or try it on your own with three house guests
           </button>
           <form class="code-form" onSubmit={join}>
             <label for="join-code" class="field-label">
