@@ -123,7 +123,7 @@ test("dropping out while holding hands the parcel on, and unwrapping finishes wi
 });
 
 test("the parcel skips people who are away", () => {
-  const { host, table, ids } = setup(14, 3, 0);
+  const { table, ids } = setup(14, 3, 0);
   table.start(ids[0]);
   table.disconnect(ids[1]);
   table.pass(ids[0]);
