@@ -998,6 +998,14 @@ textarea {
   transform: scale(0.88);
 }
 
+.slip-prize.unrevealed {
+  visibility: hidden;
+}
+
+.finish .slip-prize:not(.unrevealed) {
+  animation: slip-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+}
+
 .finish .slip-prize {
   justify-self: center;
   width: min(380px, 100%);

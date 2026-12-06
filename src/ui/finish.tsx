@@ -21,8 +21,8 @@ export function Finish() {
   return (
     <main class="panel finish" data-occlude="auto">
       {slipVisible.value && <Confetti />}
-      {slipVisible.value && prize && (
-        <article class="slip slip-prize" aria-labelledby="prize-head">
+      {prize && (
+        <article class={`slip slip-prize${slipVisible.value ? "" : " unrevealed"}`} aria-labelledby="prize-head" aria-hidden={!slipVisible.value}>
           <p class="slip-head" id="prize-head">
             {winnerIsMe ? "You won the prize" : `${seatName(prize.holder)} won the prize`}
           </p>
