@@ -1106,6 +1106,14 @@ textarea {
   background: transparent;
 }
 
+.live-server {
+  margin-top: 10px !important;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(42, 157, 143, 0.12);
+  font-size: 0.92rem;
+}
+
 .steps {
   margin: 6px 0 0;
   padding-left: 22px;
