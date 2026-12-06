@@ -114,7 +114,7 @@ export class Registry {
     if (!this.store) return 0;
     const saves: Promise<void>[] = [];
     for (const table of this.tables.values()) {
-      if (table.currentPhase === "finished" && table.connectedHumans() === 0) continue;
+      if (table.connectedHumans() === 0) continue;
       saves.push(this.store.save(table.code, table.snapshot()));
     }
     const results = await Promise.allSettled(saves);

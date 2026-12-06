@@ -165,6 +165,17 @@ test("tables survive a restart through the snapshot store", async () => {
   assert.equal(storeData.data.size, 0);
 });
 
+test("tables nobody is connected to are not saved on shutdown", async () => {
+  const storeData = new MemoryStore();
+  const registry = new Registry(storeData);
+  const a = new FakeSocket();
+  registry.open(a, here);
+  await send(registry, a, { t: "create", name: "Asha", city: true });
+  registry.close(a);
+  assert.equal(await registry.saveAll(), 0);
+  assert.equal(storeData.data.size, 0);
+});
+
 test("junk and floods are rejected without breaking the connection", async () => {
   const registry = new Registry(null);
   const a = new FakeSocket();

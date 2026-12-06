@@ -360,12 +360,15 @@ export function startDirector(): () => void {
   };
   document.addEventListener("visibilitychange", onVisible);
 
+  void loadAudio().then((engine) => engine?.setMuted(muted.value));
+  // iOS only lets an AudioContext start inside the gesture itself, so unlock synchronously when the engine is already loaded.
   const unlock = () => {
-    void loadAudio().then((engine) => {
-      if (!engine) return;
-      engine.setMuted(muted.value);
+    const engine = audio.value;
+    if (engine) {
       void engine.unlock().then(syncMusic);
-    });
+      return;
+    }
+    void loadAudio().then((loaded) => loaded?.unlock().then(syncMusic));
   };
   window.addEventListener("pointerdown", unlock, { passive: true });
   window.addEventListener("keydown", unlock);
