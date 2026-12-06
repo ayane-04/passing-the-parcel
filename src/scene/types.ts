@@ -16,9 +16,17 @@ export interface TearStroke {
   end: boolean;
 }
 
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
   setMode(mode: StageMode): void;
+  setInsets(insets: Insets): void;
   setSeats(seats: StageSeat[], meId: string | null): void;
   onAnchors(listener: (anchors: Map<string, Point>) => void): () => void;
   setHolder(id: string | null, opts?: { from?: string; instant?: boolean }): void;
