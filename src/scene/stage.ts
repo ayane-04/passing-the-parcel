@@ -108,6 +108,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   renderer.toneMappingExposure = 1;
   renderer.setClearColor(NIGHT, 1);
   canvas.style.display = "block";
+  canvas.style.opacity = "0";
   canvas.style.width = "100%";
   canvas.style.height = "100%";
   canvas.style.userSelect = "none";
@@ -133,14 +134,6 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   const table = new Table(OUTLINE_POINTS, anisotropy);
   const markers = new SeatMarkers();
   const lights = new LightRig(scene);
-  // Assigned per material because scene.environment would override each material's envMapIntensity.
-  const applyEnvironment = () => {
-    const environment = lights.buildEnvironment(renderer);
-    parcel.setEnvironment(environment);
-    table.setEnvironment(environment);
-    markers.setEnvironment(environment);
-  };
-  applyEnvironment();
 
   const flatPlane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const shadowTexture = blobTexture("box");
@@ -179,6 +172,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   const path = new ParcelPath();
   const jiggle = new Jiggle();
   let heroYaw = -0.55;
+  let seatScale = 1;
   let heroVelocity = AUTO_SPIN;
   const heroPitch = spring();
   let heroPitchTarget = 0;
@@ -196,6 +190,8 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   let lastEmit = 0;
   let peeling: Peel | null = null;
   let pendingPapers: [number, number, number, number] | null = null;
+  let startupPapers: [number, number, number, number] | null = null;
+  let stocked = false;
   let gesture: Gesture | null = null;
 
   const anchorListeners = new Set<(anchors: Map<string, Point>) => void>();
@@ -206,6 +202,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   let frame = 0;
   let lastTime = 0;
   let hasRendered = false;
+  let ready = false;
   let contextLost = false;
   let disposed = false;
 
@@ -258,7 +255,13 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
 
   function spotFor(id: string | null, out: Vector3): Vector3 {
     const placement = id ? placements.get(id) : undefined;
-    return placement ? out.copy(placement.spot) : out.set(0, 0, 0);
+    if (placement) return out.copy(placement.spot);
+    return layout ? out.copy(layout.rest) : out.set(0, 0, 0);
+  }
+
+  function spotScale(): number {
+    const placement = holder ? placements.get(holder) : undefined;
+    return placement ? placement.scale : (layout?.restScale ?? 1);
   }
 
   function facingFor(id: string | null, fallback: number): number {
@@ -273,7 +276,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
   }
 
   function invalidate(): void {
-    if (!frame && !contextLost && !disposed) frame = requestAnimationFrame(tick);
+    if (!frame && ready && !contextLost && !disposed) frame = requestAnimationFrame(tick);
   }
 
   function tick(now: number): void {
@@ -283,6 +286,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     lastTime = now;
     const active = update(dt);
     renderer.render(scene, camera);
+    if (!hasRendered) reveal();
     hasRendered = true;
     emitAnchors();
     if (active) frame = requestAnimationFrame(tick);
@@ -343,8 +347,9 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     heroQuat.setFromEuler(euler);
     seatQuat.setFromAxisAngle(UP, path.yaw);
     parcel.root.quaternion.slerpQuaternions(heroQuat, seatQuat, m);
+    const seated = scale * lerp(1, seatScale, m);
     parcel.root.position.copy(blendedBase);
-    parcel.root.position.y += BOX_HEIGHT * 0.5 * scale;
+    parcel.root.position.y += BOX_HEIGHT * 0.5 * seated;
     if (f > 0) {
       focusPose(scale);
       parcel.root.position.lerp(focusPosition, f);
@@ -355,16 +360,16 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
         parcel.root.quaternion.premultiply(tmpQuat);
       }
     }
-    parcel.root.scale.setScalar(scale);
+    parcel.root.scale.setScalar(lerp(seated, scale, f));
     jiggle.apply(parcel.body);
     const pop = tweenValue(ribbonPop, (t) => easeOutBack(t, 2));
     parcel.ribbon.scale.setScalar(Math.max(0.001, pop));
 
     const lift = Math.max(0, blendedBase.y);
     const spread = 1 + lift * 0.5;
-    parcelShadow.position.set(blendedBase.x + 0.04 * scale, 0.004, blendedBase.z + 0.05 * scale);
+    parcelShadow.position.set(blendedBase.x + 0.04 * seated, 0.004, blendedBase.z + 0.05 * seated);
     parcelShadow.quaternion.slerpQuaternions(tmpQuat.setFromAxisAngle(UP, heroYaw), seatQuat, m);
-    parcelShadow.scale.set(BOX_WIDTH * 1.8 * scale * spread, 1, BOX_DEPTH * 1.8 * scale * spread);
+    parcelShadow.scale.set(BOX_WIDTH * 1.8 * seated * spread, 1, BOX_DEPTH * 1.8 * seated * spread);
     shadowMaterial.opacity = 0.72 * (1 - f) * clamp(1 - lift * 0.75, 0.15, 1);
     parcelShadow.visible = shadowMaterial.opacity > 0.01;
   }
@@ -467,6 +472,11 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     const scale = currentScale();
     active = updateHero(dt, m) || active;
     active = path.update(dt, holder, seats, !reducedMotion) || active;
+    const targetScale = spotScale();
+    if (Math.abs(seatScale - targetScale) > 1e-3) {
+      seatScale = reducedMotion ? targetScale : damp(seatScale, targetScale, 8, dt);
+      active = true;
+    }
     if (path.landing >= 0 && !reducedMotion) jiggle.land(path.landing);
     active = jiggle.update(dt, path.leanX, path.leanZ, path.flying) || active;
     active = updatePeel(dt) || active;
@@ -711,7 +721,6 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
 
   const onContextLost = () => {
     contextLost = true;
-    lights.forgetEnvironment();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     lastTime = 0;
@@ -719,7 +728,6 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
 
   const onContextRestored = () => {
     contextLost = false;
-    applyEnvironment();
     surface.texture.needsUpdate = true;
     invalidate();
   };
@@ -742,7 +750,7 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     viewport.width = width;
     viewport.height = height;
     layoutDirty = true;
-    if (contextLost) return;
+    if (contextLost || !ready) return;
     // Resizing clears the drawing buffer and ResizeObserver runs after this frame's callbacks, so draw now.
     const active = update(0);
     renderer.render(scene, camera);
@@ -843,6 +851,10 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     },
 
     setPapers(outer, inner, layersLeft, total) {
+      if (!stocked) {
+        startupPapers = [outer, inner, layersLeft, total];
+        return;
+      }
       if (peeling) {
         pendingPapers = [outer, inner, layersLeft, total];
         return;
@@ -975,12 +987,47 @@ function buildStage(options: StageOptions, renderer: WebGLRenderer): Stage {
     },
   };
 
+  function reveal(): void {
+    canvas.style.transition = reducedMotion ? "" : "opacity 420ms ease-out";
+    canvas.style.opacity = "1";
+  }
+
+  async function prepare(): Promise<void> {
+    const steps: (() => void)[] = [
+      ...library.warmUp(),
+      () => {
+        stocked = true;
+        if (startupPapers) applyPapers(...startupPapers);
+        else parcel.setPapers(library.paper(0), library.paper(1));
+      },
+      () => table.weaveCloth(),
+      () => markers.warm(),
+      () => renderer.initTexture(parcel.outer.texture),
+      () => renderer.initTexture(parcel.inner.texture),
+      ...[table.weave, table.weaveNormals, library.grain, library.satin, surface.texture].map((texture) => () => renderer.initTexture(texture)),
+    ];
+    for (const step of steps) {
+      await nextTask();
+      if (disposed) return;
+      step();
+    }
+    await nextTask();
+    if (disposed) return;
+    update(0);
+    await renderer.compileAsync(scene, camera);
+    if (disposed) return;
+    ready = true;
+    invalidate();
+    await nextTask(1500);
+    while (!disposed && !library.warmFoil()) await nextTask();
+  }
+
   resize();
   updateTouchAction();
-  if (layoutDirty) refreshLayout();
-  placeCamera(0, 1);
-  placeParcel(0, 0, 1);
-  renderer.compile(scene, camera);
-  invalidate();
+  void prepare();
   return stage;
+}
+
+function nextTask(delay = 0): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, delay));
 }

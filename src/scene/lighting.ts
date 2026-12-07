@@ -1,28 +1,11 @@
-import {
-  BackSide,
-  CircleGeometry,
-  Color,
-  DirectionalLight,
-  DoubleSide,
-  Float32BufferAttribute,
-  Mesh,
-  MeshBasicMaterial,
-  Object3D,
-  PlaneGeometry,
-  PMREMGenerator,
-  Scene,
-  SphereGeometry,
-  SpotLight,
-  Vector3,
-  type Texture,
-  type WebGLRenderer,
-  type WebGLRenderTarget,
-} from "three";
+import { Color, DirectionalLight, HemisphereLight, Object3D, Scene, SpotLight, Vector3 } from "three";
 import { lerp } from "./motion.ts";
 
 const LAMP_COLOR = new Color("#ffe3c8");
 const RIM_COLOR = new Color("#c3cdf2");
 const PRESENTER_COLOR = new Color("#fff1e3");
+const ROOM_SKY = new Color("#3a2c3e");
+const ROOM_FLOOR = new Color("#1c2a22");
 
 export interface LampPose {
   position: Vector3;
@@ -52,58 +35,17 @@ export function tableLamp(extent: number, out: LampPose = lampPose()): LampPose 
   return out;
 }
 
-function roomGradient(y: number): [number, number, number] {
-  if (y > 0) return [lerp(0.022, 0.07, y), lerp(0.017, 0.048, y), lerp(0.028, 0.034, y)];
-  const t = -y;
-  return [lerp(0.022, 0.012, t), lerp(0.017, 0.04, t), lerp(0.028, 0.027, t)];
-}
-
 export class LightRig {
   readonly lamp = new SpotLight(LAMP_COLOR, 4, 0, 0.8, 1, 0);
   readonly rim = new DirectionalLight(RIM_COLOR, 0.7);
   readonly presenter = new DirectionalLight(PRESENTER_COLOR, 0);
-  private environment: WebGLRenderTarget | null = null;
+  readonly room = new HemisphereLight(ROOM_SKY, ROOM_FLOOR, 1.25);
   private readonly lampTarget = new Object3D();
 
   constructor(scene: Scene) {
     this.lamp.target = this.lampTarget;
     this.rim.position.set(0.5, 0.75, -1);
-    scene.add(this.lamp, this.lampTarget, this.rim, this.rim.target, this.presenter, this.presenter.target);
-  }
-
-  buildEnvironment(renderer: WebGLRenderer): Texture {
-    this.environment?.dispose();
-    const room = new Scene();
-    const sphere = new SphereGeometry(10, 32, 16);
-    const position = sphere.getAttribute("position");
-    const colors: number[] = [];
-    for (let i = 0; i < position.count; i += 1) colors.push(...roomGradient(position.getY(i) / 10));
-    sphere.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    const roomMaterial = new MeshBasicMaterial({ side: BackSide, vertexColors: true });
-    const lampGeometry = new CircleGeometry(2.6, 32);
-    lampGeometry.rotateX(Math.PI / 2);
-    const lampMaterial = new MeshBasicMaterial({ color: new Color(13, 9.4, 6.4), side: DoubleSide });
-    const lampDisc = new Mesh(lampGeometry, lampMaterial);
-    lampDisc.position.set(-1, 7, -1);
-    const rimGeometry = new PlaneGeometry(9, 3.4);
-    const rimMaterial = new MeshBasicMaterial({ color: new Color(0.5, 0.56, 0.85) });
-    const rimPanel = new Mesh(rimGeometry, rimMaterial);
-    rimPanel.position.set(2.5, 2.4, -8.5);
-    const bounceGeometry = new PlaneGeometry(12, 6);
-    const bounceMaterial = new MeshBasicMaterial({ color: new Color(0.62, 0.42, 0.24), side: DoubleSide });
-    const bounce = new Mesh(bounceGeometry, bounceMaterial);
-    bounce.position.set(-1, 4.5, 8.5);
-    bounce.lookAt(0, 0, 0);
-    room.add(new Mesh(sphere, roomMaterial), lampDisc, rimPanel, bounce);
-    const generator = new PMREMGenerator(renderer);
-    this.environment = generator.fromScene(room, 0.03);
-    generator.dispose();
-    for (const disposable of [sphere, roomMaterial, lampGeometry, lampMaterial, rimGeometry, rimMaterial, bounceGeometry, bounceMaterial]) disposable.dispose();
-    return this.environment.texture;
-  }
-
-  forgetEnvironment(): void {
-    this.environment = null;
+    scene.add(this.lamp, this.lampTarget, this.rim, this.rim.target, this.presenter, this.presenter.target, this.room);
   }
 
   setLamp(from: LampPose, to: LampPose, t: number): void {
@@ -121,10 +63,9 @@ export class LightRig {
   }
 
   dispose(): void {
-    this.environment?.dispose();
-    this.environment = null;
     this.lamp.dispose();
     this.rim.dispose();
     this.presenter.dispose();
+    this.room.dispose();
   }
 }

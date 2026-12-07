@@ -91,6 +91,13 @@ uniform vec2 uSeeds[PIECE_COUNT];
 varying vec3 vPaperLocal;
 varying vec3 vPaperNormal;
 float paperFoil = 0.0;
+vec3 foilRoom(vec3 direction) {
+  float azimuth = 1.0 + (1.0 - abs(direction.y)) * 0.4 * (pow(0.5 + 0.5 * cos(atan(direction.z, direction.x) + 2.2), 3.0) - 0.3);
+  vec3 room = mix(vec3(0.3, 0.2, 0.1), vec3(0.55, 0.4, 0.22), smoothstep(-0.8, 0.0, direction.y));
+  room = mix(room, vec3(1.0, 0.78, 0.48), smoothstep(0.0, 0.85, direction.y));
+  room += vec3(0.4, 0.3, 0.18) * exp(-pow2((direction.y + 0.3) / 0.28));
+  return room * azimuth;
+}
 `;
 
 const FRAGMENT_PAPER = /* glsl */ `
@@ -151,6 +158,12 @@ if (!gl_FrontFacing) totalEmissiveRadiance += uPaperBack * 0.32;
 #endif
 `;
 
+// Without a scene environment the foil would only show the lamp's highlight; a warm room keeps it reading as metal from every angle.
+const FRAGMENT_FOIL_ROOM = /* glsl */ `
+vec3 foilReflection = normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, pow4(material.roughness)));
+radiance += paperFoil * foilRoom(transformDirectionByInverseViewMatrix(foilReflection, viewMatrix));
+`;
+
 const FRAGMENT_CRINKLE = /* glsl */ `
 vec3 crinkleNormal = texture2D(uCrinkle, vMapUv).xyz * 2.0 - 1.0;
 normal = normalize(mix(normal, normalize(tbn * crinkleNormal), paperFoil));
@@ -165,18 +178,19 @@ function injectPaper(shader: WebGLProgramParametersWithUniforms, uniforms: Recor
     .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
     .replace("#include <map_fragment>", FRAGMENT_PAPER)
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.3, paperFoil);")
-    .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(metalness, 0.78, paperFoil);")
+    .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(metalness, 0.75, paperFoil);")
+    .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>\n${FRAGMENT_FOIL_ROOM}`)
     .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${FRAGMENT_BACKLIGHT}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${FRAGMENT_CRINKLE}`);
 }
 
 function createFibreTexture(): Texture {
-  const size = 256;
+  const size = 128;
   const random = createRandom(0xf1b3);
-  const fine = tileableNoise(size, 64, random);
-  const mid = tileableNoise(size, 16, random);
-  const broad = tileableNoise(size, 8, random);
-  const speck = tileableNoise(size, 128, random);
+  const fine = tileableNoise(size, 32, random);
+  const mid = tileableNoise(size, 8, random);
+  const broad = tileableNoise(size, 4, random);
+  const speck = tileableNoise(size, 64, random);
   const canvas = createCanvas(size);
   const ctx = context2d(canvas, true);
   const image = ctx.createImageData(size, size);
@@ -442,8 +456,8 @@ export class Parcel {
   constructor(library: PaperLibrary, tearMask: Texture) {
     this.library = library;
     this.fibre = createFibreTexture();
-    this.outer = library.paper(0);
-    this.inner = library.paper(1);
+    this.outer = library.placeholder;
+    this.inner = library.placeholder;
     const face = faceUvTransform();
     this.shared = {
       uInnerMap: { value: this.inner.texture },
@@ -478,7 +492,6 @@ export class Parcel {
       sheenRoughness: 0.34,
       sheenColor: new Color(0xffffff),
       side: DoubleSide,
-      envMapIntensity: 0.9,
     });
     this.outgoingMaterial = this.ribbonMaterial.clone();
     this.outgoingMaterial.transparent = true;
@@ -533,13 +546,6 @@ export class Parcel {
     this.setRibbon(this.outer.ribbon);
   }
 
-  setEnvironment(environment: Texture): void {
-    for (const material of [this.paperMaterial, this.ribbonMaterial, this.outgoingMaterial, ...this.pieces.map((piece) => piece.material)]) {
-      material.envMap = environment;
-      material.needsUpdate = true;
-    }
-  }
-
   setRibbon(color: Color | null): void {
     this.ribbon.visible = color !== null;
     this.shared.uRibbon.value = color ? 1 : 0;
@@ -573,7 +579,6 @@ export class Parcel {
       normalScale: new Vector2(0.14, 0.14),
       roughness: 0.86,
       metalness: 0,
-      envMapIntensity: 0.55,
     });
     material.defines = piece ? { PAPER_PIECE: "", PIECE_COUNT, RIBBON_HALF: (RIBBON_WIDTH / 2).toFixed(4) } : { RIBBON_HALF: (RIBBON_WIDTH / 2).toFixed(4) };
     const uniforms: Record<string, IUniform> = { ...this.shared, ...extra };

@@ -1,6 +1,7 @@
 import { CanvasTexture, Color, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture } from "three";
 import { PRIZE_PAPER } from "../../shared/protocol.ts";
-import { context2d, createCanvas, createRandom, fractalNoise, hexBytes, tileableNoise } from "./noise.ts";
+import { smoothstep } from "./motion.ts";
+import { context2d, createCanvas, createRandom, fractalNoise, hexBytes, type Random, solidCanvas, tileableNoise } from "./noise.ts";
 import { CREAM, INK, PRIZE_RIBBON } from "./palette.ts";
 
 export const BARE_BOX = -1;
@@ -45,23 +46,59 @@ export interface Paper {
 
 export interface PaperLibrary {
   paper(index: number): Paper;
+  readonly placeholder: Paper;
   readonly grain: Texture;
   readonly crinkle: Texture;
   readonly satin: Texture;
+  warmUp(): (() => void)[];
+  warmFoil(): boolean;
   dispose(): void;
 }
 
+interface Foil {
+  color: HTMLCanvasElement;
+  normal: HTMLCanvasElement;
+}
+
 const CACHE_LIMIT = 5;
+const GRAIN_TILE = 256;
+const FOIL_SIZE = 512;
+const FOIL_ROWS = 64;
+
+function tiled(source: HTMLCanvasElement, size: number): HTMLCanvasElement {
+  if (source.width === size) return source;
+  const canvas = createCanvas(size);
+  const ctx = context2d(canvas);
+  for (let y = 0; y < size; y += source.height) for (let x = 0; x < size; x += source.width) ctx.drawImage(source, x, y);
+  return canvas;
+}
 
 export function createPaperLibrary(resolution: number, anisotropy: number): PaperLibrary {
   const size = resolution;
-  const base = paperBase(size, CREAM, 0x5eed);
-  const wear = inkWear(size);
+  let base: HTMLCanvasElement | null = null;
+  let wear: HTMLCanvasElement | null = null;
+  const paperStock = () => (base ??= tiled(paperBase(GRAIN_TILE, CREAM, 0x5eed), size));
+  const inkSpeckle = () => (wear ??= tiled(inkWear(GRAIN_TILE), size));
   const layer = createCanvas(size);
   const cache = new Map<number, Paper>();
-  let gold: { color: HTMLCanvasElement; normal: HTMLCanvasElement } | null = null;
+  let gold: Foil | null = null;
+  let growing: Generator<void, Foil, void> | null = null;
   let crinkle: Texture | null = null;
-  const foil = () => (gold ??= goldFoil(512));
+  const warmFoil = (): boolean => {
+    if (gold) return true;
+    growing ??= growGoldFoil(FOIL_SIZE);
+    const step = growing.next();
+    if (step.done) gold = step.value;
+    return step.done === true;
+  };
+  const foil = (): Foil => {
+    growing ??= growGoldFoil(FOIL_SIZE);
+    while (!gold) {
+      const step = growing.next();
+      if (step.done) gold = step.value;
+    }
+    return gold;
+  };
 
   const configure = (texture: Texture, color: boolean): Texture => {
     texture.wrapS = RepeatWrapping;
@@ -71,9 +108,10 @@ export function createPaperLibrary(resolution: number, anisotropy: number): Pape
     return texture;
   };
 
-  const grain = configure(new CanvasTexture(paperGrainNormals(256)), false);
-  grain.repeat.set(3, 3);
+  const grain = configure(new CanvasTexture(solidCanvas("#8080ff")), false);
+  grain.repeat.set(6, 6);
   const satin = configure(new CanvasTexture(satinWeave()), true);
+  const placeholder: Paper = { key: Number.NaN, texture: configure(new CanvasTexture(solidCanvas(CREAM)), true), foil: false, ribbon: new Color(INK.tomato) };
 
   const build = (key: number): Paper => {
     if (key === PRIZE_PAPER) {
@@ -82,16 +120,26 @@ export function createPaperLibrary(resolution: number, anisotropy: number): Pape
     const pattern = key === BARE_BOX ? PRIZE_BOX : PATTERNS[key];
     const canvas = createCanvas(size);
     const ctx = context2d(canvas);
-    ctx.drawImage(base, 0, 0);
+    ctx.drawImage(paperStock(), 0, 0);
     const shift = Math.max(1, Math.round(size * 0.0035));
-    printInk(ctx, layer, wear, pattern, 0, 0, 0, size);
-    printInk(ctx, layer, wear, pattern, 1, shift, -shift, size);
+    printInk(ctx, layer, inkSpeckle(), pattern, 0, 0, 0, size);
+    printInk(ctx, layer, inkSpeckle(), pattern, 1, shift, -shift, size);
     return { key, texture: configure(new CanvasTexture(canvas), true), foil: false, ribbon: key === BARE_BOX ? null : new Color(pattern.ribbon) };
   };
 
   return {
     grain,
     satin,
+    placeholder,
+    warmUp: () => [
+      () => void paperStock(),
+      () => void inkSpeckle(),
+      () => {
+        grain.image = paperGrainNormals(128);
+        grain.needsUpdate = true;
+      },
+    ],
+    warmFoil,
     get crinkle() {
       return (crinkle ??= configure(new CanvasTexture(foil().normal), false));
     },
@@ -117,6 +165,7 @@ export function createPaperLibrary(resolution: number, anisotropy: number): Pape
       grain.dispose();
       crinkle?.dispose();
       satin.dispose();
+      placeholder.texture.dispose();
     },
   };
 }
@@ -565,45 +614,88 @@ function drawCandy(ctx: Ctx, ink: Ink, size: number): void {
   }
 }
 
-function goldFoil(size: number): { color: HTMLCanvasElement; normal: HTMLCanvasElement } {
-  const random = createRandom(0x601d);
-  const height = new Float32Array(size * size);
-  const ridgeline = new Float32Array(size * size);
-  for (const [cells, weight] of [[5, 1], [11, 0.5], [23, 0.22]] as const) {
-    const layer = tileableNoise(size, cells, random);
-    for (let i = 0; i < height.length; i += 1) {
-      const ridge = 1 - Math.abs(layer[i] * 2 - 1);
-      height[i] += ridge * ridge * weight;
-      if (cells <= 11) ridgeline[i] = Math.max(ridgeline[i], Math.pow(ridge, 12));
+// Smoothed foil keeps the flat facets of its crumpling, so the slope is constant per cell and only softened at the creases.
+function* addFacets(size: number, cells: number, tilt: number, softness: number, random: Random, slopeX: Float32Array, slopeY: Float32Array): Generator<void, void, void> {
+  const count = cells * cells;
+  const seedX = Float32Array.from({ length: count }, () => 0.15 + random() * 0.7);
+  const seedY = Float32Array.from({ length: count }, () => 0.15 + random() * 0.7);
+  const tiltX = Float32Array.from({ length: count }, () => (random() * 2 - 1) * tilt);
+  const tiltY = Float32Array.from({ length: count }, () => (random() * 2 - 1) * tilt);
+  const scale = cells / size;
+  for (let y = 0; y < size; y += 1) {
+    if (y > 0 && y % FOIL_ROWS === 0) yield;
+    const v = (y + 0.5) * scale;
+    const cj = Math.floor(v);
+    for (let x = 0; x < size; x += 1) {
+      const u = (x + 0.5) * scale;
+      const ci = Math.floor(u);
+      let best = Infinity;
+      let second = Infinity;
+      let bestK = 0;
+      let secondK = 0;
+      for (let nj = cj - 1; nj <= cj + 1; nj += 1) {
+        const row = (((nj % cells) + cells) % cells) * cells;
+        for (let ni = ci - 1; ni <= ci + 1; ni += 1) {
+          const k = row + (((ni % cells) + cells) % cells);
+          const dx = ni + seedX[k] - u;
+          const dy = nj + seedY[k] - v;
+          const d = dx * dx + dy * dy;
+          if (d < best) {
+            second = best;
+            secondK = bestK;
+            best = d;
+            bestK = k;
+          } else if (d < second) {
+            second = d;
+            secondK = k;
+          }
+        }
+      }
+      const own = 0.5 + 0.5 * smoothstep(0, softness, Math.sqrt(second) - Math.sqrt(best));
+      const index = y * size + x;
+      slopeX[index] += tiltX[secondK] + (tiltX[bestK] - tiltX[secondK]) * own;
+      slopeY[index] += tiltY[secondK] + (tiltY[bestK] - tiltY[secondK]) * own;
     }
   }
-  const sheen = fractalNoise(size, 3, 2, random);
+}
+
+// Built in slices so it can be prepared between frames long before the prize layer is dealt.
+function* growGoldFoil(size: number): Generator<void, Foil, void> {
+  const random = createRandom(0x601d);
+  const slopeX = new Float32Array(size * size);
+  const slopeY = new Float32Array(size * size);
+  yield* addFacets(size, 4, 0.04, 0.05, random, slopeX, slopeY);
+  yield* addFacets(size, 11, 0.025, 0.04, random, slopeX, slopeY);
+  const swell = tileableNoise(size, 3, random);
+  yield;
+  const tone = fractalNoise(size, 3, 2, random);
+  yield;
   const color = createCanvas(size);
   const normal = createCanvas(size);
   const colorCtx = context2d(color, true);
   const normalCtx = context2d(normal, true);
   const colorImage = colorCtx.createImageData(size, size);
   const normalImage = normalCtx.createImageData(size, size);
-  const dark = [212, 164, 70];
-  const light = [250, 218, 130];
-  const glint = [255, 244, 204];
-  const strength = 2.2;
-  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
+  const dark = [232, 184, 84];
+  const light = [255, 226, 138];
+  const swellSlope = size * 0.01;
   for (let y = 0; y < size; y += 1) {
+    if (y > 0 && y % FOIL_ROWS === 0) yield;
+    const up = ((y + size - 1) % size) * size;
+    const down = ((y + 1) % size) * size;
     for (let x = 0; x < size; x += 1) {
       const index = y * size + x;
-      const t = Math.min(1, Math.max(0, 0.58 + (sheen[index] - 0.5) * 0.5 + (height[index] - 0.9) * 0.12));
+      const left = y * size + ((x + size - 1) % size);
+      const right = y * size + ((x + 1) % size);
+      const sx = slopeX[index] + (swell[right] - swell[left]) * swellSlope;
+      const sy = slopeY[index] + (swell[down + x] - swell[up + x]) * swellSlope;
+      const t = Math.min(1, Math.max(0, 0.62 + (tone[index] - 0.5) * 0.3 + (sx - sy) * 0.5));
       const i = index * 4;
-      for (let c = 0; c < 3; c += 1) {
-        const base = dark[c] + (light[c] - dark[c]) * t;
-        colorImage.data[i + c] = base + (glint[c] - base) * ridgeline[index] * 0.12;
-      }
+      for (let c = 0; c < 3; c += 1) colorImage.data[i + c] = dark[c] + (light[c] - dark[c]) * t;
       colorImage.data[i + 3] = 255;
-      const nx = (at(x - 1, y) - at(x + 1, y)) * strength;
-      const ny = (at(x, y - 1) - at(x, y + 1)) * strength;
-      const length = Math.hypot(nx, ny, 1);
-      normalImage.data[i] = (nx / length) * 127.5 + 127.5;
-      normalImage.data[i + 1] = (ny / length) * 127.5 + 127.5;
+      const length = Math.hypot(sx, sy, 1);
+      normalImage.data[i] = (-sx / length) * 127.5 + 127.5;
+      normalImage.data[i + 1] = (-sy / length) * 127.5 + 127.5;
       normalImage.data[i + 2] = (1 / length) * 127.5 + 127.5;
       normalImage.data[i + 3] = 255;
     }

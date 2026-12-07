@@ -36,6 +36,7 @@ export interface SeatPlacement {
   color: number;
   marker: Vector3;
   spot: Vector3;
+  scale: number;
   facing: number;
 }
 
@@ -47,6 +48,8 @@ export interface TableLayout {
   seats: SeatPlacement[];
   outline: Vector3[];
   extent: number;
+  rest: Vector3;
+  restScale: number;
 }
 
 export function freeRect(viewport: Viewport): FreeRect {
@@ -104,8 +107,56 @@ interface Box {
   y1: number;
 }
 
-function overlaps(a: Box, b: Box): boolean {
-  return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+function overlaps(a: Box, b: Box, margin = 0): boolean {
+  return a.x0 < b.x1 + margin && a.x1 > b.x0 - margin && a.y0 < b.y1 + margin && a.y1 > b.y0 - margin;
+}
+
+const FOOTPRINT_RADIUS = 0.66 / Math.cos(Math.PI / 8);
+const FOOTPRINT_HEIGHT = 0.86;
+const BOX_TOP = 0.72;
+const BOX_CORNERS = [
+  [-0.52, -0.45],
+  [0.52, -0.45],
+  [0.52, 0.45],
+  [-0.52, 0.45],
+] as const;
+const probe = new Vector3();
+const probeScreen = { x: 0, y: 0 };
+
+function include(camera: PerspectiveCamera, viewport: Viewport, out: Box): void {
+  tableToScreen(camera, viewport, probe, probeScreen);
+  out.x0 = Math.min(out.x0, probeScreen.x);
+  out.y0 = Math.min(out.y0, probeScreen.y);
+  out.x1 = Math.max(out.x1, probeScreen.x);
+  out.y1 = Math.max(out.y1, probeScreen.y);
+}
+
+function footprint(camera: PerspectiveCamera, viewport: Viewport, ground: Vector3, scale: number, yaw: number | null, out: Box): Box {
+  out.x0 = Infinity;
+  out.y0 = Infinity;
+  out.x1 = -Infinity;
+  out.y1 = -Infinity;
+  if (yaw === null) {
+    for (let k = 0; k < 8; k += 1) {
+      const angle = (k / 8) * Math.PI * 2;
+      for (const height of [0, FOOTPRINT_HEIGHT]) {
+        probe.set(ground.x + Math.cos(angle) * FOOTPRINT_RADIUS * scale, height * scale, ground.z + Math.sin(angle) * FOOTPRINT_RADIUS * scale);
+        include(camera, viewport, out);
+      }
+    }
+    return out;
+  }
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  for (const [x, z] of BOX_CORNERS) {
+    for (const height of [0, BOX_TOP]) {
+      probe.set(ground.x + (x * cos + z * sin) * scale, height * scale, ground.z + (-x * sin + z * cos) * scale);
+      include(camera, viewport, out);
+    }
+  }
+  probe.set(ground.x, FOOTPRINT_HEIGHT * scale, ground.z);
+  include(camera, viewport, out);
+  return out;
 }
 
 function circleHitsBox(cx: number, cy: number, r: number, box: Box): boolean {
@@ -176,7 +227,7 @@ export function computeTableLayout(camera: PerspectiveCamera, viewport: Viewport
       const r = Math.hypot(screen.x - sx, screen.y - sy);
       markerRadii.push(r);
       screenPoints.push({ x: sx, y: sy });
-      placements.push({ id: ordered[k].id, color: ordered[k].color, marker, spot: new Vector3(), facing: 0 });
+      placements.push({ id: ordered[k].id, color: ordered[k].color, marker, spot: new Vector3(), scale: 1, facing: 0 });
       const label = labelBox(sx, sy + r);
       const markerBox = { x0: sx - r, y0: sy - r, x1: sx + r, y1: sy + r };
       const inside =
@@ -193,26 +244,61 @@ export function computeTableLayout(camera: PerspectiveCamera, viewport: Viewport
     ry *= 0.96;
   }
 
-  const parcelReach = parcelPx * 0.56;
   const labels = screenPoints.map((point, k) => labelBox(point.x, point.y + markerRadii[k]));
-  const crowded = (x: number, y: number) =>
-    screenPoints.some((point, k) => Math.hypot(point.x - x, point.y - y) < markerRadii[k] + parcelReach + 6 || circleHitsBox(x, y, parcelReach + 4, labels[k]));
+  const ground = new Vector3();
+  const shape: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  const clearAt = (x: number, y: number, scale: number, yaw: number | null = null): boolean => {
+    footprint(camera, viewport, screenToTable(camera, viewport, x, y, ground), scale, yaw, shape);
+    if (shape.x0 < free.left + 2 || shape.x1 > free.right - 2 || shape.y0 < free.top + 2 || shape.y1 > free.bottom - 2) return false;
+    return screenPoints.every((point, k) => !overlaps(shape, labels[k], 3) && !circleHitsBox(point.x, point.y, markerRadii[k] + 3, shape));
+  };
   for (let k = 0; k < placements.length; k += 1) {
     const { x: sx, y: sy } = screenPoints[k];
     const r = markerRadii[k];
-    const toCenterX = axisX - sx;
-    const toCenterY = axisY - sy;
-    const span = Math.hypot(toCenterX, toCenterY) || 1;
-    const dx = toCenterX / span;
-    const dy = toCenterY / span;
-    let t = r + 6 + parcelReach;
-    const limit = Math.max(t, span * 0.72);
-    while (t < limit && crowded(sx + dx * t, sy + dy * t)) t += 2;
-    t = Math.min(t, limit);
+    const span = Math.hypot(axisX - sx, axisY - sy) || 1;
+    const dx = (axisX - sx) / span;
+    const dy = (axisY - sy) / span;
     const placement = placements[k];
-    screenToTable(camera, viewport, sx + dx * t, sy + dy * t, placement.spot);
+    const natural = Math.min(span * 0.85, r + 6 + parcelPx * 0.6);
+    let best = { t: natural, scale: 0.6, cost: Infinity };
+    for (let t = r + 4; t <= span * 0.85; t += 3) {
+      const away = Math.max(0, t - natural) / parcelPx;
+      if (away >= best.cost) break;
+      const x = sx + dx * t;
+      const y = sy + dy * t;
+      screenToTable(camera, viewport, x, y, ground);
+      const yaw = Math.atan2(placement.marker.x - ground.x, placement.marker.z - ground.z);
+      for (let scale = 1; scale >= 0.68; scale -= 0.08) {
+        if (!clearAt(x, y, scale, yaw)) continue;
+        const cost = away + (1 - scale) * 2.5;
+        if (cost < best.cost) best = { t, scale, cost };
+        break;
+      }
+    }
+    screenToTable(camera, viewport, sx + dx * best.t, sy + dy * best.t, placement.spot);
+    placement.scale = best.scale;
     placement.facing = Math.atan2(placement.marker.x - placement.spot.x, placement.marker.z - placement.spot.z);
   }
+
+  const offCentre = (x: number, y: number) => Math.hypot(x - axisX, (y - axisY - 6) * 1.2) / Math.max(ry, 1);
+  const restCandidates: [number, number][] = [];
+  for (let oy = -ry * 0.7; oy <= ry * 0.7; oy += 5) {
+    for (let ox = -rx * 0.5; ox <= rx * 0.5; ox += 5) restCandidates.push([axisX + ox, axisY + oy]);
+  }
+  restCandidates.sort((a, b) => offCentre(a[0], a[1]) - offCentre(b[0], b[1]));
+  let best: { x: number; y: number; scale: number; cost: number } = { x: axisX, y: axisY, scale: 0.5, cost: Infinity };
+  for (const [x, y] of restCandidates) {
+    const distance = offCentre(x, y);
+    if (distance >= best.cost) break;
+    for (let scale = 1; scale >= 0.6; scale -= 0.08) {
+      if (!clearAt(x, y, scale)) continue;
+      const cost = distance + (1 - scale) * 2.5;
+      if (cost < best.cost) best = { x, y, scale, cost };
+      break;
+    }
+  }
+  const rest = screenToTable(camera, viewport, best.x, best.y, new Vector3());
+  const restScale = best.scale;
 
   const outline: Vector3[] = [];
   const pad = markerPx + Math.max(14, parcelPx * 0.2);
@@ -224,5 +310,5 @@ export function computeTableLayout(camera: PerspectiveCamera, viewport: Viewport
     outline.push(point);
   }
 
-  return { axisX, axisY, distance, cameraPosition, seats: placements, outline, extent };
+  return { axisX, axisY, distance, cameraPosition, seats: placements, outline, extent, rest, restScale };
 }

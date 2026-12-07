@@ -286,6 +286,8 @@ Object.assign(window, {
     measure,
     tears,
     anchors: () => Object.fromEntries(anchors),
-    ready: true,
+    get ready() {
+      return byId("stage").querySelector("canvas")?.style.opacity === "1";
+    },
   },
 });

@@ -19,7 +19,7 @@ import {
 } from "three";
 import { MARKER_RADIUS, type SeatPlacement } from "./layout.ts";
 import { clamp, damp, easeOutBack } from "./motion.ts";
-import { context2d, createCanvas, createRandom, fractalNoise, hexBytes, tileableNoise } from "./noise.ts";
+import { context2d, createCanvas, createRandom, hexBytes, solidCanvas, tileableNoise } from "./noise.ts";
 import { CLOTH, INK, seatColor, seatColorIndex } from "./palette.ts";
 
 const WEAVE_TILE = 3.2;
@@ -30,29 +30,35 @@ const SKIRT_ROWS = [
   { drop: 0.5, out: 0.036, fold: 1 },
 ];
 const COASTER_HEIGHT = 0.03;
+const MARKER_GLOW = 0.3;
 
 function linen(size: number): { color: HTMLCanvasElement; normal: HTMLCanvasElement } {
   const random = createRandom(0x11e7);
   const pitch = 4;
   const threads = size / pitch;
-  const warpTint = Array.from({ length: threads }, () => (random() - 0.5) * 0.14);
-  const weftTint = Array.from({ length: threads }, () => (random() - 0.5) * 0.14);
+  const warpTint = Float32Array.from({ length: threads }, () => (random() - 0.5) * 0.14);
+  const weftTint = Float32Array.from({ length: threads }, () => (random() - 0.5) * 0.14);
   const slub = tileableNoise(size, 48, random);
-  const mottle = fractalNoise(size, 3, 3, random);
+  const mottle = tileableNoise(size, 6, random);
+  const profile = new Float32Array(pitch * pitch * 2);
+  for (let fy = 0; fy < pitch; fy += 1) {
+    for (let fx = 0; fx < pitch; fx += 1) {
+      const sx = Math.sin((Math.PI * (fx + 0.5)) / pitch);
+      const sy = Math.sin((Math.PI * (fy + 0.5)) / pitch);
+      profile[fy * pitch + fx] = 0.35 + 0.65 * Math.pow(sy, 0.7) * (0.7 + 0.3 * sx);
+      profile[pitch * pitch + fy * pitch + fx] = 0.35 + 0.65 * Math.pow(sx, 0.7) * (0.7 + 0.3 * sy);
+    }
+  }
   const height = new Float32Array(size * size);
   const shade = new Float32Array(size * size);
   for (let y = 0; y < size; y += 1) {
-    const j = Math.floor(y / pitch);
-    const fy = ((y % pitch) + 0.5) / pitch;
+    const j = (y / pitch) | 0;
+    const fy = y % pitch;
     for (let x = 0; x < size; x += 1) {
-      const i = Math.floor(x / pitch);
-      const fx = ((x % pitch) + 0.5) / pitch;
-      const warpOnTop = (i + j) % 2 === 0;
-      const swell = 0.8 + slub[y * size + x] * 0.4;
-      const across = warpOnTop ? Math.sin(Math.PI * fx) : Math.sin(Math.PI * fy);
-      const along = warpOnTop ? Math.sin(Math.PI * fy) : Math.sin(Math.PI * fx);
+      const i = (x / pitch) | 0;
+      const warpOnTop = ((i + j) & 1) === 0;
       const index = y * size + x;
-      height[index] = (0.35 + 0.65 * Math.pow(across, 0.7) * (0.7 + 0.3 * along)) * swell;
+      height[index] = profile[(warpOnTop ? pitch * pitch : 0) + fy * pitch + (x % pitch)] * (0.8 + slub[index] * 0.4);
       shade[index] = 1 + (warpOnTop ? warpTint[i] : weftTint[j]) + (mottle[index] - 0.5) * 0.12 + (random() - 0.5) * 0.05;
     }
   }
@@ -130,22 +136,20 @@ export class Table {
   private readonly skirt: Mesh;
   private readonly topGeometry = new BufferGeometry();
   private readonly skirtGeometry = new BufferGeometry();
-  private readonly weave: Texture;
-  private readonly weaveNormals: Texture;
+  readonly weave: Texture;
+  readonly weaveNormals: Texture;
   private readonly points: number;
 
   constructor(points: number, anisotropy: number) {
     this.points = points;
-    const cloth = linen(512);
-    this.weave = repeating(cloth.color, true, anisotropy);
-    this.weaveNormals = repeating(cloth.normal, false, anisotropy);
+    this.weave = repeating(solidCanvas(CLOTH), true, anisotropy);
+    this.weaveNormals = repeating(solidCanvas("#8080ff"), false, anisotropy);
     this.material = new MeshStandardMaterial({
       map: this.weave,
       normalMap: this.weaveNormals,
       normalScale: new Vector2(0.55, 0.55),
       roughness: 0.93,
       metalness: 0,
-      envMapIntensity: 0.05,
     });
 
     const topPositions = new Float32Array((points + 1) * 3);
@@ -179,9 +183,12 @@ export class Table {
     this.group.add(this.top, this.skirt);
   }
 
-  setEnvironment(environment: Texture): void {
-    this.material.envMap = environment;
-    this.material.needsUpdate = true;
+  weaveCloth(): void {
+    const cloth = linen(512);
+    this.weave.image = cloth.color;
+    this.weave.needsUpdate = true;
+    this.weaveNormals.image = cloth.normal;
+    this.weaveNormals.needsUpdate = true;
   }
 
   setOutline(outline: readonly Vector3[], spread: number): void {
@@ -305,7 +312,6 @@ export class SeatMarkers {
   private readonly prints = new Map<number, { texture: Texture; top: MeshStandardMaterial; side: MeshStandardMaterial }>();
   private readonly shadowMaterials: MeshBasicMaterial[] = [];
   private visibility = 0;
-  private environment: Texture | null = null;
 
   constructor() {
     this.geometry = new ExtrudeGeometry(coasterShape(), {
@@ -320,10 +326,6 @@ export class SeatMarkers {
     this.geometry.translate(0, 0.004, 0);
     this.shadowGeometry.rotateX(-Math.PI / 2);
     this.shadowTexture = blobTexture("round");
-    const { top, side } = this.materialsFor(0);
-    const warmup = new Mesh(this.geometry, [top, side]);
-    warmup.visible = false;
-    this.group.add(warmup);
   }
 
   private materialsFor(color: number) {
@@ -335,22 +337,21 @@ export class SeatMarkers {
       texture.colorSpace = SRGBColorSpace;
       texture.repeat.set(1 / (MARKER_RADIUS * 2), 1 / (MARKER_RADIUS * 2));
       texture.offset.set(0.5, 0.5);
-      const top = new MeshStandardMaterial({ map: texture, roughness: 0.8, metalness: 0, transparent: true, envMap: this.environment, envMapIntensity: 0.45 });
-      const side = new MeshStandardMaterial({ color: new Color(ink).multiplyScalar(0.72), roughness: 0.85, metalness: 0, transparent: true, envMap: this.environment, envMapIntensity: 0.45 });
+      const sideColor = new Color(ink).multiplyScalar(0.72);
+      // Seats near the rim sit outside the lamp's cone; a faint glow of their own ink keeps every player's colour readable.
+      const top = new MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: 0xffffff, emissiveIntensity: MARKER_GLOW, roughness: 0.8, metalness: 0, transparent: true });
+      const side = new MeshStandardMaterial({ color: sideColor, emissive: sideColor, emissiveIntensity: MARKER_GLOW, roughness: 0.85, metalness: 0, transparent: true });
       entry = { texture, top, side };
       this.prints.set(key, entry);
     }
     return entry;
   }
 
-  setEnvironment(environment: Texture): void {
-    this.environment = environment;
-    for (const entry of this.prints.values()) {
-      for (const material of [entry.top, entry.side]) {
-        material.envMap = environment;
-        material.needsUpdate = true;
-      }
-    }
+  warm(): void {
+    const { top, side } = this.materialsFor(0);
+    const warmup = new Mesh(this.geometry, [top, side]);
+    warmup.visible = false;
+    this.group.add(warmup);
   }
 
   sync(placements: readonly SeatPlacement[], instant: boolean): void {

@@ -64,6 +64,14 @@ export function hexBytes(hex: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
+export function solidCanvas(color: string): HTMLCanvasElement {
+  const canvas = createCanvas(1);
+  const ctx = context2d(canvas);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  return canvas;
+}
+
 export function createCanvas(width: number, height = width): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = width;
