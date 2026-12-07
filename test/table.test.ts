@@ -194,6 +194,72 @@ test("the parcel counts kilometres between cities", () => {
   assert.equal(km, 0);
 });
 
+test("the parcel survives its holder leaving while everyone else is away", () => {
+  for (const guests of [0, 1]) {
+    const { host, table, ids } = setup(40 + guests, 2, guests);
+    table.configure(ids[0], { layers: 3 });
+    table.start(ids[0]);
+    table.disconnect(ids[1]);
+    table.leave(ids[0]);
+    const holder = table.view().parcel!.holder;
+    assert.ok(table.view().seats.some((s) => s.id === holder), "the parcel points at a real seat");
+    autoplay(table, host, [{ id: ids[1], reactMs: 500 }], seeded(3));
+    table.reconnect(ids[1]);
+    host.advance(10 * 60_000);
+    assert.equal(table.currentPhase, "finished", `stuck with ${guests} guests`);
+  }
+});
+
+test("a newcomer gets the parcel when its holder is away and nobody else is here", () => {
+  const { host, table, ids } = setup(44, 2, 0);
+  table.configure(ids[0], { layers: 3 });
+  table.start(ids[0]);
+  table.leave(ids[1]);
+  table.disconnect(ids[0]);
+  table.addPlayer("Zoya", nowhere, "zoyazoya01", "hash-for-zoya-0000000");
+  autoplay(table, host, [{ id: "zoyazoya01", reactMs: 500 }], seeded(4));
+  host.advance(10 * 60_000);
+  assert.equal(table.currentPhase, "finished");
+});
+
+test("someone else reconnecting doesn't give the holder extra time", () => {
+  const { host, table, ids } = setup(45, 3, 0);
+  table.start(ids[0]);
+  table.disconnect(ids[2]);
+  host.advance(2000);
+  table.reconnect(ids[2]);
+  host.advance(TIMING.humanHold - 2000 + 10);
+  assert.equal(table.view().parcel?.holder, ids[1]);
+});
+
+test("house guests stop passing when nobody is connected", () => {
+  const { host, table, ids } = setup(46, 1, 2);
+  table.start(ids[0]);
+  table.disconnect(ids[0]);
+  const before = host.messages.filter((m) => m.msg.t === "pass").length;
+  host.advance(60_000);
+  const after = host.messages.filter((m) => m.msg.t === "pass").length;
+  assert.ok(after - before <= 1, `${after - before} passes with nobody here`);
+  table.reconnect(ids[0]);
+  host.advance(5000);
+  assert.ok(host.messages.filter((m) => m.msg.t === "pass").length > after, "passing resumes");
+});
+
+test("a table saved during a reveal moves on by itself after it comes back", () => {
+  const { host, table, ids } = setup(47, 2, 0);
+  table.start(ids[0]);
+  advanceUntil(host, table, "unwrapping");
+  table.tear(table.view().parcel!.holder, [], true);
+  assert.equal(table.currentPhase, "reveal");
+  const snap = JSON.parse(JSON.stringify(table.snapshot()));
+  table.dispose();
+  const host2 = new FakeHost(48);
+  const restored = Table.restore(snap, host2);
+  restored.reconnect(ids[0]);
+  host2.advance(TIMING.revealTimeout + 10);
+  assert.equal(restored.currentPhase, "passing");
+});
+
 test("names stay unique and the host moves on when they leave", () => {
   const host = new FakeHost(18);
   const table = new Table("BCDF", host);

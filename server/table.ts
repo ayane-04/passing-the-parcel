@@ -22,7 +22,6 @@ export interface TableHost {
   random(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
-  send(seatId: string, msg: ServerMessage): void;
   broadcast(msg: ServerMessage, exceptSeatId?: string): void;
 }
 
@@ -168,6 +167,7 @@ export class Table {
     this.seats.push(seat);
     if (!this.hostId || !this.seatById(this.hostId)?.connected) this.hostId = id;
     this.lastHumanSeen = this.host.now();
+    this.rearm();
     this.publish();
     return seat;
   }
@@ -191,10 +191,7 @@ export class Table {
     if (this.phase === "unwrapping" && this.parcel?.holder === id) {
       this.setPhaseTimer(() => this.finishUnwrap(), TIMING.unwrapTimeout);
     }
-    if (this.phase === "passing" && this.parcel) {
-      this.scheduleHold(this.parcel.holder);
-      this.considerStop(TIMING.stopAfterLanding);
-    }
+    this.rearm();
     this.publish();
   }
 
@@ -214,14 +211,17 @@ export class Table {
   leave(id: string): void {
     const seat = this.seatById(id);
     if (!seat || seat.bot) return;
-    if (this.parcel?.holder === id && this.phase === "passing") this.passFrom(id, true);
-    if (this.parcel?.holder === id && (this.phase === "unwrapping" || this.phase === "reveal")) {
-      const next = this.nextSeat(id, (s) => !s.bot && s.connected);
-      if (next) this.parcel.holder = next.id;
+    if (this.parcel?.holder === id) {
+      if (this.phase === "unwrapping") this.finishUnwrap();
+      if (this.phase === "passing") this.passFrom(id, true);
+      if (this.parcel.holder === id) {
+        const next = this.nextSeat(id, (s) => s.id !== id && (s.bot || s.connected)) ?? this.nextSeat(id, (s) => s.id !== id);
+        if (next) this.parcel.holder = next.id;
+      }
     }
     this.seats = this.seats.filter((s) => s.id !== id);
     if (this.hostId === id) this.handOverHost();
-    if (this.phase === "unwrapping" && this.parcel && !this.seatById(this.parcel.holder)) this.finishUnwrap();
+    this.rearm();
     this.publish();
   }
 
@@ -458,6 +458,11 @@ export class Table {
     table.roundsPlayed = snap.history.length + 1;
     if (table.phase === "passing") table.resumeOnReturn = true;
     if (table.phase === "unwrapping") table.setPhaseTimer(() => table.finishUnwrap(), TIMING.unwrapTimeout);
+    if (table.phase === "reveal") {
+      table.setPhaseTimer(() => {
+        if (table.phase === "reveal") table.startRound();
+      }, TIMING.revealTimeout);
+    }
     return table;
   }
 
@@ -580,10 +585,24 @@ export class Table {
     return true;
   }
 
+  private rearm(): void {
+    if (this.phase !== "passing" || !this.parcel) return;
+    if (!this.seatById(this.parcel.holder)) {
+      const fallback = this.seats.find((s) => s.bot || s.connected) ?? this.seats[0];
+      if (!fallback) return;
+      this.parcel.holder = fallback.id;
+    }
+    const holder = this.seatById(this.parcel.holder);
+    if (holder && (holder.bot || holder.connected) && this.holdTimer) return;
+    this.scheduleHold(this.parcel.holder);
+    this.considerStop(this.forced ? TIMING.stopWhenOverdue : TIMING.stopAfterLanding);
+  }
+
   private scheduleHold(id: string): void {
     if (this.holdTimer) this.host.clearTimer(this.holdTimer);
+    this.holdTimer = null;
     const seat = this.seatById(id);
-    if (!seat || this.phase !== "passing") return;
+    if (!seat || this.phase !== "passing" || this.connectedHumans() === 0) return;
     const wait = seat.bot ? this.between(TIMING.botHold[0], TIMING.botHold[1]) : seat.connected ? TIMING.humanHold : 0;
     this.holdTimer = this.host.setTimer(() => {
       this.holdTimer = null;

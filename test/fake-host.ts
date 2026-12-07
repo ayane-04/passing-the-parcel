@@ -48,10 +48,6 @@ export class FakeHost implements TableHost {
     this.timers = this.timers.filter((t) => t.id !== handle);
   }
 
-  send(seatId: string, msg: ServerMessage): void {
-    this.messages.push({ to: seatId, msg });
-  }
-
   broadcast(msg: ServerMessage, exceptSeatId?: string): void {
     this.messages.push({ to: "*", except: exceptSeatId, msg });
     for (const listener of this.listeners) listener(msg);
