@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Not here · Passing the Parcel</title>
+    <meta name="theme-color" content="#16121c" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      @font-face {
+        font-family: "Fraunces";
+        src: url("/fonts/fraunces.woff2") format("woff2");
+        font-weight: 400 800;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Atkinson Next";
+        src: url("/fonts/atkinson-next.woff2") format("woff2");
+        font-weight: 400 700;
+        font-display: swap;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: radial-gradient(120% 80% at 50% 38%, #2a2033 0%, #16121c 62%);
+        color: #f6eedf;
+        font: 17px/1.45 "Atkinson Next", system-ui, sans-serif;
+      }
+      main {
+        min-height: 100vh;
+        display: grid;
+        place-content: center;
+        gap: 14px;
+        padding: 24px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-family: "Fraunces", Georgia, serif;
+        font-size: clamp(2.4rem, 9vw, 4rem);
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        color: rgba(246, 238, 223, 0.82);
+      }
+      a {
+        justify-self: center;
+        margin-top: 8px;
+        padding: 12px 22px;
+        border-radius: 14px;
+        background: #e4572e;
+        color: #fff8ec;
+        font-weight: 700;
+        text-decoration: none;
+        box-shadow: 0 3px 0 #b8401d;
+      }
+      a:focus-visible {
+        outline: 3px solid #f3a712;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Nothing wrapped here</h1>
+      <p>This page doesn't exist. Table links look like /t/ABCD.</p>
+      <a href="/">Back to the table</a>
+    </main>
+  </body>
+</html>
