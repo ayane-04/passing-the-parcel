@@ -14,7 +14,7 @@ The parcel can only be in one place because only the server moves it. A phone as
 
 Phones keep the music in step by measuring the server clock over the same socket, so the music stops at the same moment on every phone. The visitor's city comes from `context.geo` on the WebSocket upgrade, which is how the end screen can say the parcel travelled 6,700 km between Delhi and London.
 
-A server instance doesn't live forever: deploys replace it, and so does the 8 hour limit. An `onShutdown` hook saves every table to Netlify Blobs and closes the sockets with code 1012. The phones reconnect straight away, and the new instance loads the table and carries on.
+A server instance doesn't live forever: deploys replace it, and so does the 8 hour limit. An `onShutdown` hook saves every table that still has people at it to Netlify Blobs and closes the sockets with code 1012. The phones reconnect straight away, and the new instance loads the table and carries on. An `onHealthCheck` hook reports how many tables and players the instance is holding, so they show up on the project's Server page next to Netlify's own numbers.
 
 ## Code
 
