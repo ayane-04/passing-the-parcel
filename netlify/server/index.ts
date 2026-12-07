@@ -5,27 +5,41 @@ import { Registry, type SnapshotStore } from "../../server/registry.ts";
 import type { TableSnapshot } from "../../server/table.ts";
 
 const startedAt = Date.now();
+const SNAPSHOT_TTL_MS = 2 * 60 * 60_000;
+const SAVE_BUDGET_MS = 15_000;
 
 const savedTables = () => getStore({ name: "saved-tables", consistency: "strong" });
 
 const store: SnapshotStore = {
   async save(code, snapshot) {
-    await savedTables().setJSON(code, snapshot);
+    await savedTables().setJSON(code, snapshot, { metadata: { savedAt: Date.now() } });
   },
   async take(code) {
     const tables = savedTables();
-    const snapshot = (await tables.get(code, { type: "json" })) as TableSnapshot | null;
-    if (snapshot) await tables.delete(code);
-    return snapshot;
+    const found = await tables.getWithMetadata(code, { type: "json" });
+    if (!found) return null;
+    await tables.delete(code);
+    const savedAt = Number(found.metadata.savedAt ?? 0);
+    return Date.now() - savedAt < SNAPSHOT_TTL_MS ? (found.data as TableSnapshot) : null;
   },
 };
 
+async function pruneOldSnapshots(): Promise<void> {
+  const tables = savedTables();
+  const { blobs } = await tables.list();
+  for (const { key } of blobs) {
+    const meta = await tables.getMetadata(key);
+    if (Date.now() - Number(meta?.metadata.savedAt ?? 0) > SNAPSHOT_TTL_MS) await tables.delete(key);
+  }
+}
+
 const registry = new Registry(store);
+let pruned = false;
 
 setInterval(() => registry.sweep(), 30_000).unref();
 
 onShutdown(async () => {
-  await registry.saveAll();
+  await Promise.race([registry.saveAll(), new Promise((resolve) => setTimeout(resolve, SAVE_BUDGET_MS))]);
   registry.closeAll(1012, "Server restarting");
 });
 
@@ -39,22 +53,38 @@ function placeOf(context: Context): Place {
   return { city: geo?.city ?? null, lat: round(geo?.latitude), lon: round(geo?.longitude) };
 }
 
-export default async (req: Request, context: Context) => {
-  const { pathname } = new URL(req.url);
+function allowedOrigin(req: Request, url: URL): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const { host, hostname } = new URL(origin);
+    return host === url.host || hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
 
-  if (pathname === "/api/ws") {
+export default async (req: Request, context: Context) => {
+  const url = new URL(req.url);
+
+  if (url.pathname === "/api/ws") {
     if (req.headers.get("upgrade") !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+    if (!allowedOrigin(req, url)) return new Response("Forbidden", { status: 403 });
+    if (!pruned) {
+      pruned = true;
+      context.waitUntil(pruneOldSnapshots().catch(() => undefined));
+    }
     const { socket, response } = upgradeWebSocket(req, { idleTimeout: 20 });
     const place = placeOf(context);
-    socket.onopen = () => registry.open(socket, place);
+    socket.onopen = () => registry.open(socket, place, context.ip);
     socket.onmessage = (event) => {
-      if (typeof event.data === "string") void registry.receive(socket, event.data);
+      if (typeof event.data === "string") registry.receive(socket, event.data).catch(() => undefined);
     };
     socket.onclose = () => registry.close(socket);
     return response;
   }
 
-  if (pathname === "/api/health") {
+  if (url.pathname === "/api/health") {
     return Response.json(
       {
         ok: true,
