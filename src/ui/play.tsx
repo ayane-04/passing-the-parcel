@@ -61,7 +61,7 @@ function Slip() {
         <p class="slip-text">{reveal.text}</p>
       </article>
       <div class="slip-actions">
-        {guest && <p class="hint">{seatName(reveal.holder)} is a house guest, so do this one for them.</p>}
+        {guest && <p class="hint">{seatName(reveal.holder)} is a bot, so you do this one.</p>}
         {mine || isHost.value || othersMay ? (
           <button class="btn btn-primary btn-big" ref={done} onClick={() => actions.next()}>
             {mine ? "Done. Start the music" : "Start the music"}
@@ -106,15 +106,11 @@ export function Play() {
             <button class={`btn btn-primary btn-big pass-btn${hurry.value ? " hurry" : ""}`} onClick={passNow}>
               Pass it on
             </button>
-            <p class="hint">
-              <span class="touch-only">or flick the parcel</span>
-              <span class="pointer-only">or click the parcel, or press Space</span>
-            </p>
           </>
         )}
         {stoppedOnMe && (
           <>
-            <p class="hint strong">{canTear.value ? "Tear the paper off. Drag across the parcel." : "Get ready…"}</p>
+            <p class="hint strong">{canTear.value ? "Drag across the parcel to tear it open" : "Get ready…"}</p>
             <div class="tear-meter" role="progressbar" aria-label="Paper torn" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(tearProgress.value * 100)}>
               <span style={{ width: `${Math.min(100, (tearProgress.value / 0.6) * 100)}%` }} />
             </div>

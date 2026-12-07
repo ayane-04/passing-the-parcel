@@ -43,10 +43,6 @@ export class Link {
     return Date.now() + this.offset;
   }
 
-  roundTrip(): number | null {
-    return this.samples.length ? Math.min(...this.samples.map((s) => s.rtt)) : null;
-  }
-
   send(msg: ClientMessage): boolean {
     if (this.socket?.readyState !== WebSocket.OPEN) return false;
     this.socket.send(JSON.stringify(msg));

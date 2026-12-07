@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { LIMITS, TUNE_IDS, type TuneId } from "../../shared/protocol.ts";
-import { actions, isHost, me, myId, view } from "../store.ts";
+import { actions, isHost, me, myId, playingSolo, view } from "../store.ts";
 import { QrCode } from "./qr.tsx";
 import { IDEAS, PLACEHOLDER_PRIZES, TUNE_TITLES } from "./words.ts";
 
@@ -28,7 +28,7 @@ export function Invite({ code }: { code: string }) {
         <h2 id="invite-title" class="card-title">
           Table <span class="code">{code}</span>
         </h2>
-        <p class="muted">Scan the code, or open the link on each phone.</p>
+        <p class="muted">Scan to join, or send the link.</p>
         <p class="link-line">
           {location.host.split(".").map((part, i) => (
             <>
@@ -55,7 +55,7 @@ export function Invite({ code }: { code: string }) {
   );
 }
 
-function MyLayer() {
+function MyNote() {
   const seat = me.value;
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(!seat?.wrapped);
@@ -82,10 +82,9 @@ function MyLayer() {
     return (
       <section class="card layer" aria-labelledby="layer-title">
         <h2 id="layer-title" class="card-title">
-          Your layer is wrapped
+          Your note is wrapped
         </h2>
         <p class="slip slip-small">{text || "Wrapped and waiting."}</p>
-        <p class="muted">Nobody will know it was you until the last layer comes off.</p>
         <button class="link" onClick={() => setEditing(true)}>
           Change it
         </button>
@@ -96,9 +95,8 @@ function MyLayer() {
   return (
     <section class="card layer" aria-labelledby="layer-title">
       <h2 id="layer-title" class="card-title">
-        Wrap a layer
+        Write a note
       </h2>
-      <p class="muted">Write a note for whoever unwraps it: a question, a small dare, or something kind.</p>
       <form onSubmit={wrap} class="layer-form">
         <textarea
           value={text}
@@ -143,7 +141,7 @@ function HostSettings() {
         The parcel
       </h2>
       <label class="field">
-        <span class="field-label">What's in the middle?</span>
+        <span class="field-label">Prize in the middle</span>
         <input
           value={prize}
           onInput={(e) => setPrize((e.target as HTMLInputElement).value)}
@@ -153,7 +151,6 @@ function HostSettings() {
           placeholder={placeholder}
         />
       </label>
-      <p class="fine">Only you know this until the last layer comes off. Leave it blank and the winner gets first pick of the leftovers.</p>
       <div class="setting-row">
         <span class="field-label" id="layers-label">
           Layers
@@ -162,7 +159,7 @@ function HostSettings() {
           <button class="icon-btn" aria-label="Fewer layers" disabled={layers <= LIMITS.minLayers} onClick={() => changeLayers(layers - 1)}>
             −
           </button>
-          <output aria-live="polite">{layers}</output>
+          <output aria-live="polite">{layers + 1}</output>
           <button class="icon-btn" aria-label="More layers" disabled={layers >= LIMITS.maxLayers} onClick={() => changeLayers(layers + 1)}>
             +
           </button>
@@ -187,7 +184,7 @@ function People() {
   return (
     <section class="card people" aria-labelledby="people-title">
       <h2 id="people-title" class="card-title">
-        At the table <span class="count">{v.seats.length}/10</span>
+        Players <span class="count">{v.seats.length}/10</span>
       </h2>
       <ul class="people-list">
         {v.seats.map((seat) => (
@@ -198,14 +195,17 @@ function People() {
                 {seat.name}
                 {seat.id === myId.value && <span class="tag">you</span>}
                 {seat.id === v.host && <span class="tag">host</span>}
+                {seat.bot && <span class="tag">bot</span>}
               </span>
-              <span class="person-meta">
-                {seat.bot ? "House guest. Passes, never unwraps." : !seat.connected ? "Away" : seat.wrapped ? "Layer wrapped" : "Writing a layer…"}
-                {seat.city && !seat.bot ? ` · ${seat.city}` : ""}
-              </span>
+              {!seat.bot && (
+                <span class="person-meta">
+                  {!seat.connected ? "Away" : seat.wrapped ? "Note wrapped" : "Writing a note…"}
+                  {seat.city ? ` · ${seat.city}` : ""}
+                </span>
+              )}
             </span>
             {host && seat.bot && (
-              <button class="icon-btn" aria-label={`Send ${seat.name} home`} onClick={() => actions.removeGuest(seat.id)}>
+              <button class="icon-btn" aria-label={`Remove ${seat.name}`} onClick={() => actions.removeGuest(seat.id)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
@@ -214,9 +214,6 @@ function People() {
           </li>
         ))}
       </ul>
-      {host && v.seats.length < 2 && (
-        <p class="fine">On your own? Add a house guest to pass the parcel with, or open a second seat in a new window.</p>
-      )}
     </section>
   );
 }
@@ -226,37 +223,31 @@ export function Lobby() {
   if (!v) return null;
   const host = isHost.value;
   const alone = v.seats.length < 2;
-  const hostName = v.seats.find((s) => s.id === v.host)?.name ?? "The host";
-  const openSecondSeat = () => window.open(`${tableLink(v.code)}?fresh=1`, "_blank", "noopener,width=430,height=880");
+  const inviteFirst = host && !playingSolo.value;
+  const hostName = v.seats.find((s) => s.id === v.host)?.name ?? "the host";
   return (
     <main class="panel lobby" data-occlude="auto">
-      {host && <Invite code={v.code} />}
-      <p class="rules">
-        When the parcel lands on you, pass it on. If the music stops while you're holding it, tear off a layer and read the note out loud.
-      </p>
-      <MyLayer />
+      {inviteFirst && <Invite code={v.code} />}
+      <MyNote />
       {host && <HostSettings />}
-      {!host && <Invite code={v.code} />}
       <People />
+      {!inviteFirst && <Invite code={v.code} />}
       <div class="dock-lobby">
         {host ? (
           <>
             <button class="btn btn-primary btn-big" disabled={alone} onClick={() => actions.start()}>
-              Start the music
+              {alone ? "Waiting for players…" : "Start the music"}
             </button>
-            <div class="dock-links">
-              {v.seats.length < 10 && (
+            {v.seats.length < 10 && (
+              <div class="dock-links">
                 <button class="link" onClick={() => actions.addGuest()}>
-                  Add a house guest
+                  Add a bot
                 </button>
-              )}
-              <button class="link" onClick={openSecondSeat}>
-                Open a second seat
-              </button>
-            </div>
+              </div>
+            )}
           </>
         ) : (
-          <p class="waiting">{hostName} will start the music when everyone's in.</p>
+          <p class="waiting">Waiting for {hostName} to start the music.</p>
         )}
       </div>
     </main>

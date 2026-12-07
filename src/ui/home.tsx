@@ -1,12 +1,13 @@
 import { useState } from "preact/hooks";
 import { navigate } from "../store.ts";
-import { HowItWorks } from "./about.tsx";
 import { NameForm } from "./name-form.tsx";
+import { Privacy } from "./privacy.tsx";
+import { RULES } from "./words.ts";
 
 export function Home({ lost }: { lost: string | null }) {
   const [naming, setNaming] = useState<"table" | "solo" | null>(null);
   const [code, setCode] = useState("");
-  const [about, setAbout] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
 
   const join = (event: Event) => {
     event.preventDefault();
@@ -20,23 +21,20 @@ export function Home({ lost }: { lost: string | null }) {
         <h1 class="wordmark">
           Passing <em>the</em> Parcel
         </h1>
-        <p class="lede">
-          Everyone wraps a layer for someone else. The parcel jumps from phone to phone while the music plays, and whoever is holding it when the music
-          stops tears one off.
-        </p>
+        <p class="lede">{RULES}</p>
       </header>
 
-      {lost && <p class="notice">Table {lost} has closed. Open a new one or join another.</p>}
+      {lost && <p class="notice">Table {lost} has closed.</p>}
 
       {naming ? (
         <NameForm mode="create" solo={naming === "solo"} onBack={() => setNaming(null)} />
       ) : (
         <div class="home-actions">
           <button class="btn btn-primary btn-big" onClick={() => setNaming("table")}>
-            Open a table
+            Start a game
           </button>
           <button class="link solo-link" onClick={() => setNaming("solo")}>
-            Or try it on your own with three house guests
+            Or play with bots
           </button>
           <form class="code-form" onSubmit={join}>
             <label for="join-code" class="field-label">
@@ -63,12 +61,12 @@ export function Home({ lost }: { lost: string | null }) {
       )}
 
       <footer class="home-foot">
-        <p>For 2 to 10 people, in the same room or on a video call.</p>
-        <button class="link" onClick={() => setAbout(true)}>
-          How it works
+        <p>2 to 10 players, one phone each</p>
+        <button class="link" onClick={() => setPrivacy(true)}>
+          Privacy
         </button>
       </footer>
-      {about && <HowItWorks onClose={() => setAbout(false)} />}
+      {privacy && <Privacy onClose={() => setPrivacy(false)} />}
     </main>
   );
 }

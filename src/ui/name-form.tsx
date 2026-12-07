@@ -48,7 +48,6 @@ export function NameForm({ mode, code, solo = false, onBack }: Props) {
           <span>Show that I'm in {city}</span>
         </label>
       )}
-      {city && <p class="fine">Your city comes from your internet connection. It's only used to show where people are playing from and how far the parcel travels.</p>}
       {problem.value && (
         <p class="problem" role="alert">
           {problem.value}
@@ -61,7 +60,7 @@ export function NameForm({ mode, code, solo = false, onBack }: Props) {
           </button>
         )}
         <button class="btn btn-primary" disabled={busy || offline}>
-          {offline ? "Connecting…" : mode === "join" ? "Take a seat" : solo ? "Sit down with the guests" : "Open the table"}
+          {offline ? "Connecting…" : mode === "join" ? "Join" : solo ? "Play" : "Start"}
         </button>
       </div>
     </form>

@@ -1,6 +1,6 @@
 import type { TuneId } from "../../shared/protocol.ts";
 
-export const REGIONS: Record<string, string> = { cmh: "US East (Ohio)", fra: "Frankfurt" };
+export const RULES = "Wrap a note. Pass the parcel while the music plays. When it stops, tear off a layer.";
 
 export const TUNE_TITLES: Record<TuneId, string> = {
   jingle: "Jingle Bells",

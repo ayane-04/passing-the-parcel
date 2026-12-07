@@ -1,7 +1,6 @@
 import { useState } from "preact/hooks";
 import { muted, reducedMotion } from "../prefs.ts";
 import { actions, link, status, view } from "../store.ts";
-import { HowItWorks } from "./about.tsx";
 import { Invite } from "./lobby.tsx";
 import { Sheet } from "./sheet.tsx";
 
@@ -18,7 +17,6 @@ export function TopBar() {
   const v = view.value;
   const [menu, setMenu] = useState(false);
   const [invite, setInvite] = useState(false);
-  const [about, setAbout] = useState(false);
   if (!v) return null;
   return (
     <header class="topbar" data-occlude="top">
@@ -49,21 +47,12 @@ export function TopBar() {
         </Sheet>
       )}
       {menu && (
-        <Sheet title="Table menu" onClose={() => setMenu(false)}>
+        <Sheet title="Menu" onClose={() => setMenu(false)}>
           <div class="menu">
             <label class="check">
               <input type="checkbox" checked={reducedMotion.value} onChange={(e) => (reducedMotion.value = (e.target as HTMLInputElement).checked)} />
-              <span>Calm mode: less motion on screen</span>
+              <span>Less motion</span>
             </label>
-            <button
-              class="btn btn-quiet"
-              onClick={() => {
-                setMenu(false);
-                setAbout(true);
-              }}
-            >
-              How it works
-            </button>
             <button
               class="btn btn-danger"
               onClick={() => {
@@ -76,7 +65,6 @@ export function TopBar() {
           </div>
         </Sheet>
       )}
-      {about && <HowItWorks onClose={() => setAbout(false)} />}
     </header>
   );
 }

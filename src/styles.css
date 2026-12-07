@@ -314,16 +314,6 @@ textarea {
   margin: 6px 0 0;
 }
 
-.fine {
-  margin: 8px 0 0;
-  font-size: 0.86rem;
-  color: rgba(246, 238, 223, 0.7);
-}
-
-.card .fine {
-  color: var(--ink-soft);
-}
-
 .notice,
 .problem {
   margin: 14px 0 0;
@@ -683,13 +673,6 @@ textarea {
   font-size: 0.78rem;
   font-weight: 700;
   vertical-align: 2px;
-}
-
-.rules {
-  margin: 0;
-  padding: 0 4px;
-  font-size: 0.95rem;
-  color: rgba(246, 238, 223, 0.82);
 }
 
 .dock-lobby {
@@ -1149,21 +1132,6 @@ textarea {
   background: transparent;
 }
 
-.live-server {
-  margin-top: 10px !important;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(42, 157, 143, 0.12);
-  font-size: 0.92rem;
-}
-
-.steps {
-  margin: 6px 0 0;
-  padding-left: 22px;
-  display: grid;
-  gap: 6px;
-}
-
 .menu {
   display: grid;
   gap: 14px;
@@ -1280,20 +1248,6 @@ textarea {
 
 .nowrap {
   white-space: nowrap;
-}
-
-.pointer-only {
-  display: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .pointer-only {
-    display: inline;
-  }
-
-  .touch-only {
-    display: none;
-  }
 }
 
 .chip.warn {

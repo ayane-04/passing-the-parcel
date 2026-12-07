@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { slipVisible } from "../director.ts";
-import { actions, isHost, km, link, myId, passCount, seatName, serverRegion, view } from "../store.ts";
+import { actions, isHost, km, myId, passCount, seatName, view } from "../store.ts";
 import { Confetti } from "./confetti.tsx";
 import { Reactions } from "./play.tsx";
-import { REGIONS } from "./words.ts";
 
 function journey(passes: number, distance: number, cities: string[]): string {
   const passed = passes === 1 ? "once" : `${passes} times`;
@@ -11,13 +10,6 @@ function journey(passes: number, distance: number, cities: string[]): string {
   const list = cities.length > 2 ? `${cities.slice(0, -1).join(", ")} and ${cities.at(-1)}` : cities.join(" and ");
   const round = distance > 40075 ? ", more than once round the Earth" : "";
   return `The parcel was passed ${passed} and travelled ${distance.toLocaleString()} km between ${list}${round}.`;
-}
-
-function viaServer(): string | null {
-  const region = serverRegion.value;
-  const rtt = link.roundTrip();
-  if (!region || rtt === null) return null;
-  return `Every pass went through the server in ${REGIONS[region] ?? region}, ${Math.round(rtt)} ms there and back from this phone.`;
 }
 
 export function Finish() {
@@ -32,7 +24,6 @@ export function Finish() {
   const winnerIsMe = prize?.holder === myId.value;
   const cities = [...new Set(v.seats.filter((s) => !s.bot && s.city).map((s) => s.city as string))];
   const list = v.credits ?? [];
-  const server = viaServer();
 
   if (!credits) {
     if (!slipVisible.value || !prize) return null;
@@ -67,12 +58,11 @@ export function Finish() {
           {list.map((credit, i) => (
             <li key={i} class={credit.final ? "final" : ""}>
               <span class="credit-text">{credit.text}</span>
-              <span class="credit-by">{credit.by ? credit.by : credit.final ? "the default prize" : "from the house"}</span>
+              <span class="credit-by">{credit.by ? credit.by : credit.final ? "default prize" : "from the game"}</span>
             </li>
           ))}
         </ol>
         <p class="muted">{journey(passCount.value, km.value, cities)}</p>
-        {server && <p class="muted">{server}</p>}
       </section>
       <div class="dock-lobby">
         {isHost.value ? (
@@ -80,7 +70,7 @@ export function Finish() {
             Wrap another parcel
           </button>
         ) : (
-          <p class="waiting">{seatName(v.host)} can start another round.</p>
+          <p class="waiting">Waiting for {seatName(v.host)} to start another round.</p>
         )}
       </div>
     </main>

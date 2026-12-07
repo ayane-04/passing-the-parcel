@@ -184,7 +184,7 @@ function enterPhase(v: TableView, previous: Phase | null): void {
       tearAway = null;
       tearProgress.value = 0;
       s?.setFocus(false);
-      if (previous !== "passing") say(holder.value === me ? "The music's playing and you have the parcel. Pass it on." : `The music's playing. ${seatName(holder.value)} has the parcel.`);
+      if (previous !== "passing") say(holder.value === me ? "It's on you. Pass it on." : `${seatName(holder.value)} has the parcel.`);
       if (holder.value === me) startHurry();
       break;
     case "unwrapping": {

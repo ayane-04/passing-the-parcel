@@ -78,7 +78,7 @@ const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.hos
 export const link = new Link(wsUrl);
 export const status = signal<LinkStatus>("connecting");
 export const myCity = signal<string | null>(null);
-export const serverRegion = signal<string | null>(null);
+export const playingSolo = signal(false);
 export const ticket = signal<Ticket | null>(readTicket());
 export const view = signal<TableView | null>(null);
 export const holder = signal<string | null>(null);
@@ -126,7 +126,6 @@ function handle(msg: ServerMessage): void {
   switch (msg.t) {
     case "hi":
       myCity.value = msg.city;
-      serverRegion.value = msg.region;
       return;
     case "welcome":
       batch(() => {
@@ -222,11 +221,13 @@ export const actions = {
     rememberName(name);
     problem.value = null;
     seatGuestsOnArrival = withGuests;
+    playingSolo.value = withGuests;
     if (send({ t: "create", name, city: shareCity })) pending.value = "create";
   },
   join(code: string, name: string, shareCity: boolean) {
     rememberName(name);
     problem.value = null;
+    playingSolo.value = false;
     if (send({ t: "join", code, name, city: shareCity })) pending.value = "join";
   },
   leave() {
