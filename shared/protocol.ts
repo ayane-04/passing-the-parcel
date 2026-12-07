@@ -1,6 +1,6 @@
 export const PROTOCOL_VERSION = 1;
 
-export const TUNE_IDS = ["jingle", "deck", "wish", "auld"] as const;
+export const TUNE_IDS = ["jingle", "deck", "auld"] as const;
 export type TuneId = (typeof TUNE_IDS)[number];
 
 export const LIMITS = {

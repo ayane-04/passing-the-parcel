@@ -29,4 +29,4 @@ node scripts/play-e2e.mjs http://localhost:8888   # plays a whole game over real
 
 ## Credits
 
-The tunes are Jingle Bells (James Lord Pierpont, 1857) and three traditional ones, Deck the Halls, We Wish You a Merry Christmas and Auld Lang Syne. All four are in the public domain; the arrangements are new and synthesized in the browser, and the printed source used for each melody is credited in [src/audio/tunes.ts](src/audio/tunes.ts). The fonts are Fraunces, Atkinson Hyperlegible Next and Kalam, under the SIL Open Font License (copies in [public/fonts](public/fonts)).
+The tunes are Jingle Bells (James Lord Pierpont, 1857) and two traditional ones, Deck the Halls and Auld Lang Syne. All three are in the public domain; the arrangements are new and synthesized in the browser, and the printed source used for each melody is credited in [src/audio/tunes.ts](src/audio/tunes.ts). The fonts are Fraunces, Atkinson Hyperlegible Next and Kalam, under the SIL Open Font License (copies in [public/fonts](public/fonts)).

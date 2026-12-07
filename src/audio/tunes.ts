@@ -66,25 +66,6 @@ export const SPECS: Record<TuneId, TuneSpec> = {
       D7 | G D | G Em | A7 D | G D | G | C G | D7 G
     `,
   },
-  wish: {
-    title: "We Wish You a Merry Christmas",
-    credit:
-      "English West Country carol, first printed in Arthur Warrell's 1935 arrangement. Notes after Thornton Rose's ABC transcription (2001), trillian.mit.edu/~jc/music/abc/mirror/mindspring.com/~thornton.rose/.",
-    bpm: 120,
-    beatsPerBar: 3,
-    feel: "waltz",
-    level: 1.05,
-    melody: `
-      G5 G5:.5 A5:.5 G5:.5 F#5:.5 | E5 E5 E5 | A5 A5:.5 B5:.5 A5:.5 G5:.5 | F#5 D5 D5 |
-      B5 B5:.5 C6:.5 B5:.5 A5:.5 | G5 E5 D5:.5 D5:.5 | E5 A5 F#5 | G5:2 D5 |
-      G5 G5 G5 | F#5:2 F#5 | G5 F#5 E5 | D5:2 A5 |
-      B5 A5 G5 | D6 D5 D5:.5 D5:.5 | E5 A5 F#5 | G5:2 D5
-    `,
-    chords: `
-      G | C | A7 | D | Em | Em | C:2 D7 | G |
-      G | D | C | D | G | G | C:2 D7 | G
-    `,
-  },
   auld: {
     title: "Auld Lang Syne",
     credit:

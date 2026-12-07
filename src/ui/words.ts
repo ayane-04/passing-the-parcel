@@ -5,7 +5,6 @@ export const REGIONS: Record<string, string> = { cmh: "US East (Ohio)", fra: "Fr
 export const TUNE_TITLES: Record<TuneId, string> = {
   jingle: "Jingle Bells",
   deck: "Deck the Halls",
-  wish: "We Wish You a Merry Christmas",
   auld: "Auld Lang Syne",
 };
 
