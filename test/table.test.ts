@@ -60,17 +60,40 @@ function setup(seed: number, humans: number, guests: number, places = [delhi]) {
 }
 
 test("one person and three house guests can finish a whole game", () => {
-  const { host, table, ids } = setup(7, 1, 3);
-  table.configure(ids[0], { layers: 5 });
-  autoplay(table, host, [{ id: ids[0], reactMs: 600 }], seeded(99));
-  assert.equal(table.start(ids[0]).ok, true);
-  host.advance(10 * 60_000);
+  let guestTurns = 0;
+  for (let seed = 7; seed < 27; seed += 1) {
+    const { host, table, ids } = setup(seed, 1, 3);
+    table.configure(ids[0], { layers: 5 });
+    autoplay(table, host, [{ id: ids[0], reactMs: 600 }], seeded(seed + 90));
+    assert.equal(table.start(ids[0]).ok, true);
+    host.advance(10 * 60_000);
+    const view = lastView(host);
+    assert.equal(view.phase, "finished", `seed ${seed}`);
+    assert.equal(view.history.length, 6);
+    assert.equal(view.history.at(-1)?.holder, ids[0], "the prize always goes to a person");
+    assert.ok(view.history.some((r) => r.holder === ids[0] && !r.final), "the person unwraps along the way too");
+    guestTurns += view.history.filter((r) => r.holder !== ids[0]).length;
+  }
+  assert.ok(guestTurns >= 10 && guestTurns <= 60, `house guests unwrapped ${guestTurns} of 100 layers`);
+});
+
+test("house guests never unwrap when two or more people play", () => {
+  const { host, table, ids } = setup(28, 2, 2);
+  table.configure(ids[0], { layers: 6 });
+  autoplay(table, host, ids.map((id) => ({ id, reactMs: 700 })), seeded(5));
+  table.start(ids[0]);
+  host.advance(15 * 60_000);
   const view = lastView(host);
   assert.equal(view.phase, "finished");
-  assert.equal(view.history.length, 6);
-  assert.ok(view.history.every((r) => r.holder === ids[0]), "house guests never unwrap");
-  assert.equal(view.history.at(-1)?.final, true);
-  assert.equal(view.credits?.length, 6);
+  assert.ok(view.history.every((r) => ids.includes(r.holder)));
+});
+
+test("whoever opened the table gets the host back when they return", () => {
+  const { table, ids } = setup(29, 2, 0);
+  table.disconnect(ids[0]);
+  assert.equal(table.hostSeat, ids[1]);
+  table.reconnect(ids[0]);
+  assert.equal(table.hostSeat, ids[0]);
 });
 
 test("the music stops on whoever has had the fewest turns", () => {

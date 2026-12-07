@@ -39,6 +39,10 @@ export const TIMING = {
   othersMayContinue: 15000,
   revealTimeout: 90000,
   reactionGap: 300,
+  guestUnwrapChance: 0.5,
+  guestTearStart: 1100,
+  guestTearStep: 380,
+  guestReveal: 5000,
 } as const;
 
 interface SeatRecord extends Seat, Place {
@@ -68,6 +72,7 @@ export interface TableSnapshot {
   phase: Phase;
   host: string;
   seats: SeatRecord[];
+  founder: string;
   settings: Settings;
   prize: string | null;
   layers: Layer[];
@@ -95,6 +100,7 @@ export class Table {
   private rev = 0;
   private phase: Phase = "lobby";
   private hostId = "";
+  private founder = "";
   private seats: SeatRecord[] = [];
   private settings: Settings = { layers: 6, tune: "jingle", hasPrize: false };
   private prize: string | null = null;
@@ -116,6 +122,7 @@ export class Table {
   private armed = false;
   private forced = false;
   private resumeOnReturn = false;
+  private guestsMayUnwrap = false;
   private roundsPlayed = 0;
   private lastHumanSeen: number;
 
@@ -165,6 +172,7 @@ export class Table {
       lastReaction: 0,
     };
     this.seats.push(seat);
+    if (!this.founder) this.founder = id;
     if (!this.hostId || !this.seatById(this.hostId)?.connected) this.hostId = id;
     this.lastHumanSeen = this.host.now();
     this.rearm();
@@ -182,7 +190,7 @@ export class Table {
     if (!seat || seat.connected) return;
     seat.connected = true;
     this.lastHumanSeen = this.host.now();
-    if (!this.seatById(this.hostId)?.connected) this.hostId = id;
+    if (id === this.founder || !this.seatById(this.hostId)?.connected) this.hostId = id;
     if (this.resumeOnReturn) {
       this.resumeOnReturn = false;
       this.startRound();
@@ -421,6 +429,7 @@ export class Table {
       phase: this.phase,
       host: this.hostId,
       seats: this.seats.map((s) => ({ ...s })),
+      founder: this.founder,
       settings: { ...this.settings },
       prize: this.prize,
       layers: this.layers.map((l) => ({ ...l })),
@@ -442,6 +451,7 @@ export class Table {
     table.rev = snap.rev;
     table.phase = snap.phase;
     table.hostId = snap.host;
+    table.founder = snap.founder ?? snap.host;
     table.seats = snap.seats.map((s) => ({ ...s, connected: s.bot }));
     table.settings = { ...snap.settings };
     table.prize = snap.prize;
@@ -479,6 +489,13 @@ export class Table {
     this.armed = false;
     this.forced = false;
     this.music = { ...this.music, playing: true, at: this.host.now() };
+    const humans = this.seats.filter((s) => !s.bot);
+    const guestTurns = this.seats.reduce((sum, s) => sum + (s.bot ? s.turns : 0), 0);
+    this.guestsMayUnwrap =
+      humans.length === 1 &&
+      this.layers.length > 1 &&
+      humans[0].turns > guestTurns &&
+      this.host.random() < TIMING.guestUnwrapChance;
     const [lo, hi] = this.roundsPlayed === 0 ? TIMING.firstRound : TIMING.round;
     this.roundsPlayed += 1;
     this.stopTimer = this.host.setTimer(() => this.arm(), this.between(lo, hi));
@@ -510,7 +527,8 @@ export class Table {
 
   private mayStopOn(id: string): boolean {
     const seat = this.seatById(id);
-    if (!seat || seat.bot || !seat.connected) return false;
+    if (seat?.bot) return this.guestsMayUnwrap && this.layers.length > 1;
+    if (!seat || !seat.connected) return false;
     if (this.forced || this.layers.length <= 1) return true;
     return seat.turns === this.minHumanTurns();
   }
@@ -522,8 +540,25 @@ export class Table {
     this.music = { ...this.music, playing: false, pos: this.musicPosition(), at: now };
     this.phase = "unwrapping";
     this.stoppedAt = now;
-    this.setPhaseTimer(() => this.finishUnwrap(), TIMING.unwrapTimeout);
+    const holder = this.seatById(this.parcel.holder);
+    if (holder?.bot) this.guestTears(holder.id, 0);
+    else this.setPhaseTimer(() => this.finishUnwrap(), TIMING.unwrapTimeout);
     this.publish();
+  }
+
+  private guestTears(id: string, stroke: number): void {
+    const strokes = 4;
+    this.setPhaseTimer(
+      () => {
+        if (this.phase !== "unwrapping" || this.parcel?.holder !== id) return;
+        const y = 180 + stroke * 190;
+        const end = stroke === strokes - 1;
+        this.host.broadcast({ t: "tear", by: id, pts: [90, y, 380, y + 50, 640, y - 30, 910, y + 25], end });
+        if (end) this.finishUnwrap();
+        else this.guestTears(id, stroke + 1);
+      },
+      stroke === 0 ? TIMING.guestTearStart : TIMING.guestTearStep,
+    );
   }
 
   private finishUnwrap(): void {
@@ -548,9 +583,12 @@ export class Table {
       }));
     } else {
       this.phase = "reveal";
-      this.setPhaseTimer(() => {
-        if (this.phase === "reveal") this.startRound();
-      }, TIMING.revealTimeout);
+      this.setPhaseTimer(
+        () => {
+          if (this.phase === "reveal") this.startRound();
+        },
+        holder?.bot ? TIMING.guestReveal : TIMING.revealTimeout,
+      );
     }
     this.publish();
   }
