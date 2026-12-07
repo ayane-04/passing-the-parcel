@@ -734,6 +734,12 @@ textarea {
 }
 
 @media (max-width: 899px) {
+  /* Netlify adds a "Powered by Netlify" badge to the bottom right corner of the live site. */
+  .home,
+  .join {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+
   .labels.crowded .label-city {
     display: none;
   }
