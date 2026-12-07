@@ -1,5 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { onShutdown, upgradeWebSocket, type Config, type Context } from "@netlify/server";
+import { onHealthCheck, onShutdown, upgradeWebSocket, type Config, type Context } from "@netlify/server";
 import type { Place } from "../../server/geo.ts";
 import { Registry, type SnapshotStore } from "../../server/registry.ts";
 import type { TableSnapshot } from "../../server/table.ts";
@@ -28,6 +28,10 @@ onShutdown(async () => {
   await registry.saveAll();
   registry.closeAll(1012, "Server restarting");
 });
+
+onHealthCheck(() => ({
+  namedMetrics: { tables: registry.tableCount, players: registry.playerCount },
+}));
 
 function placeOf(context: Context): Place {
   const geo = context.geo;
