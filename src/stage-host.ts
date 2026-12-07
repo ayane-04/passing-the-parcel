@@ -29,7 +29,9 @@ export async function mountStage(container: HTMLElement, reducedMotion: boolean)
 export async function loadAudio(): Promise<AudioEngine | null> {
   if (audio.value) return audio.value;
   try {
-    const { createAudioEngine } = await import("./audio/engine.ts");
+    const load = Object.values(import.meta.glob<typeof import("./audio/engine.ts")>("./audio/engine.ts"))[0];
+    if (!load) return null;
+    const { createAudioEngine } = await load();
     audio.value = createAudioEngine();
   } catch {
     audio.value = null;

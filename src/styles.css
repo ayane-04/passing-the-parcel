@@ -94,7 +94,14 @@ body {
   pointer-events: none;
 }
 
-#app > * {
+.home,
+.join,
+.panel,
+.topbar,
+.dock,
+.slip-wrap,
+.conn,
+.waiting-line {
   pointer-events: auto;
 }
 
@@ -124,6 +131,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: 0;
+  pointer-events: auto;
 }
 
 .stage canvas {
@@ -732,6 +740,17 @@ textarea {
   color: rgba(246, 238, 223, 0.7);
 }
 
+@media (max-width: 899px) {
+  .labels.crowded .label-city {
+    display: none;
+  }
+
+  .labels.crowded .label-name {
+    max-width: 8ch;
+    font-size: 0.86rem;
+  }
+}
+
 .label.away {
   opacity: 0.45;
 }
@@ -773,9 +792,6 @@ textarea {
   pointer-events: none;
 }
 
-.play > * {
-  pointer-events: auto;
-}
 
 .status {
   position: fixed;
@@ -821,15 +837,14 @@ textarea {
   bottom: var(--dock-lift);
   translate: -50% 0;
   width: min(360px, calc(100vw - 40px));
+  min-height: 108px;
   display: grid;
   gap: 8px;
+  align-content: end;
   justify-items: center;
   text-align: center;
 }
 
-.dock:empty {
-  display: none;
-}
 
 .hint {
   margin: 0;
@@ -904,6 +919,8 @@ textarea {
 }
 
 .slip-wrap {
+  user-select: none;
+  -webkit-user-select: none;
   position: fixed;
   left: 50%;
   top: 50%;

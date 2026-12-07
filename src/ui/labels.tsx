@@ -7,8 +7,9 @@ export function SeatLabels() {
   const v = view.value;
   if (!v) return null;
   const points = anchors.value;
+  const crowded = v.phase === "lobby" && v.seats.length > 6;
   return (
-    <div class="labels" aria-hidden="true">
+    <div class={crowded ? "labels crowded" : "labels"} aria-hidden="true">
       {v.seats.map((seat) => {
         const at = points.get(seat.id);
         if (!at) return null;
