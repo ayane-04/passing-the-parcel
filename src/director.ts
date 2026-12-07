@@ -263,9 +263,10 @@ export function startDirector(): () => void {
   stops.push(
     effect(() => {
       const s = stage.value;
-      const parcel = view.value?.parcel;
-      if (!s || !parcel) return;
-      pendingPapers = [parcel.paper, parcel.nextPaper, parcel.layersLeft, parcel.total];
+      const v = view.value;
+      if (!s || !v) return;
+      const parcel = v.parcel;
+      pendingPapers = parcel ? [parcel.paper, parcel.nextPaper, parcel.layersLeft, parcel.total] : [0, 1, 1, 1];
       applyPapers(s);
     }),
   );
