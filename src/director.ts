@@ -288,6 +288,18 @@ export function startDirector(): () => void {
   stops.push(
     effect(() => {
       const s = stage.value;
+      if (!s) return;
+      untracked(() => {
+        const phase = view.value?.phase;
+        s.setFocus(phase === "unwrapping" || phase === "finished");
+        s.setTearable(canTear.value);
+      });
+    }),
+  );
+
+  stops.push(
+    effect(() => {
+      const s = stage.value;
       const v = view.value;
       const me = myId.value;
       s?.setFlickable(!!v && v.phase === "passing" && holder.value === me);
