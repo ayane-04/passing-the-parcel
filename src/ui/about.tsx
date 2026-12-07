@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { Sheet } from "./sheet.tsx";
+import { REGIONS } from "./words.ts";
 
 interface Health {
   tables: number;
@@ -8,17 +9,11 @@ interface Health {
   upSince: number;
 }
 
-const REGIONS: Record<string, string> = { cmh: "US East (Ohio)", fra: "Frankfurt" };
-
 function since(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60000));
   if (minutes < 90) return minutes === 1 ? "a minute" : `${minutes} minutes`;
   const hours = Math.round(minutes / 60);
   return hours === 1 ? "an hour" : `${hours} hours`;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 function LiveServer() {
@@ -33,11 +28,10 @@ function LiveServer() {
   }, []);
   if (!health) return null;
   const where = health.region ? ` in ${REGIONS[health.region] ?? health.region}` : "";
+  const tables = health.tables === 1 ? "1 table" : `${health.tables} tables`;
   return (
     <p class="live-server">
-      Right now this server is holding {plural(health.tables, "table", "tables")} with {plural(health.players, "person", "people")} at them. It has been up for{" "}
-      {since(Date.now() - health.upSince)}
-      {where}.
+      This server{where} has {tables} open right now and has been up for {since(Date.now() - health.upSince)}.
     </p>
   );
 }

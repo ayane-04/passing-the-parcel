@@ -1,4 +1,4 @@
-import { floating } from "../director.ts";
+import { floating, slipVisible } from "../director.ts";
 import { anchors } from "../stage-host.ts";
 import { holder, myId, view } from "../store.ts";
 import { REACTION_GLYPHS } from "./play.tsx";
@@ -12,7 +12,7 @@ export function SeatLabels() {
     <div class={crowded ? "labels crowded" : "labels"} aria-hidden="true">
       {v.seats.map((seat) => {
         const at = points.get(seat.id);
-        if (!at) return null;
+        if (!at || slipVisible.value) return null;
         const classes = ["label", `ink-${seat.color}`, seat.connected ? "" : "away", holder.value === seat.id ? "holding" : "", seat.id === myId.value ? "mine" : ""];
         return (
           <div key={seat.id} class={classes.join(" ")} style={{ transform: `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)` }}>

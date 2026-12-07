@@ -12,13 +12,17 @@ export function Sheet({ title, onClose, children }: Props) {
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    const opener = document.activeElement as HTMLElement | null;
     dialog.showModal();
     const cancel = (event: Event) => {
       event.preventDefault();
       onClose();
     };
     dialog.addEventListener("cancel", cancel);
-    return () => dialog.removeEventListener("cancel", cancel);
+    return () => {
+      dialog.removeEventListener("cancel", cancel);
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
   return (
     <dialog

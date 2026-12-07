@@ -29,7 +29,11 @@ export function Invite({ code }: { code: string }) {
           Table <span class="code">{code}</span>
         </h2>
         <p class="muted">Scan the code, or open the link on each phone.</p>
-        <p class="link-line">{link.replace(/^https?:\/\//, "")}</p>
+        <p class="link-line">
+          {location.host}
+          <wbr />
+          <span class="nowrap">/t/{code}</span>
+        </p>
         <div class="form-row">
           <button class="btn btn-small" onClick={copy}>
             {copied ? "Copied" : "Copy link"}
@@ -115,8 +119,17 @@ function HostSettings() {
   const v = view.value;
   const [prize, setPrize] = useState("");
   const [placeholder] = useState(() => PLACEHOLDER_PRIZES[Math.floor(Math.random() * PLACEHOLDER_PRIZES.length)]);
+  const [layers, setLayers] = useState(v?.settings.layers ?? 6);
+  useEffect(() => {
+    if (v) setLayers(v.settings.layers);
+  }, [v?.settings.layers]);
   if (!v) return null;
-  const { layers, tune } = v.settings;
+  const { tune } = v.settings;
+  const changeLayers = (next: number) => {
+    const clamped = Math.min(LIMITS.maxLayers, Math.max(LIMITS.minLayers, next));
+    setLayers(clamped);
+    actions.configure({ layers: clamped });
+  };
   const commitPrize = () => actions.configure({ prize: prize.trim() });
   return (
     <section class="card settings" aria-labelledby="settings-title">
@@ -140,11 +153,11 @@ function HostSettings() {
           Layers
         </span>
         <div class="stepper" role="group" aria-labelledby="layers-label">
-          <button class="icon-btn" aria-label="Fewer layers" disabled={layers <= LIMITS.minLayers} onClick={() => actions.configure({ layers: layers - 1 })}>
+          <button class="icon-btn" aria-label="Fewer layers" disabled={layers <= LIMITS.minLayers} onClick={() => changeLayers(layers - 1)}>
             −
           </button>
           <output aria-live="polite">{layers}</output>
-          <button class="icon-btn" aria-label="More layers" disabled={layers >= LIMITS.maxLayers} onClick={() => actions.configure({ layers: layers + 1 })}>
+          <button class="icon-btn" aria-label="More layers" disabled={layers >= LIMITS.maxLayers} onClick={() => changeLayers(layers + 1)}>
             +
           </button>
         </div>
@@ -211,12 +224,13 @@ export function Lobby() {
   const openSecondSeat = () => window.open(`${tableLink(v.code)}?fresh=1`, "_blank", "noopener,width=430,height=880");
   return (
     <main class="panel lobby" data-occlude="auto">
-      <Invite code={v.code} />
+      {host && <Invite code={v.code} />}
       <p class="rules">
         When the parcel lands on you, pass it on. If the music stops while you're holding it, tear off a layer and read the note out loud.
       </p>
       <MyLayer />
       {host && <HostSettings />}
+      {!host && <Invite code={v.code} />}
       <People />
       <div class="dock-lobby">
         {host ? (

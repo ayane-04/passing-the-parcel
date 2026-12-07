@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { REACTIONS, type Reaction } from "../../shared/protocol.ts";
 import { autoTear, canTear, hurry, passNow, slipVisible, tearProgress } from "../director.ts";
 import { actions, holder, holding, isHost, km, myId, passCount, seatName, status, view } from "../store.ts";
@@ -38,14 +38,20 @@ function Slip() {
   const me = myId.value;
   const reveal = v?.reveal;
   const [othersMay, setOthersMay] = useState(false);
+  const done = useRef<HTMLButtonElement>(null);
+  const shown = slipVisible.value && !!reveal;
+  const mine = reveal?.holder === me;
   useEffect(() => {
     setOthersMay(false);
     const t = setTimeout(() => setOthersMay(true), 15000);
     return () => clearTimeout(t);
   }, [reveal?.n]);
+  useEffect(() => {
+    if (shown && (mine || isHost.value)) done.current?.focus();
+  }, [shown, reveal?.n]);
   if (!v || !reveal || !slipVisible.value) return null;
-  const mine = reveal.holder === me;
   const total = v.parcel?.total ?? reveal.n;
+  const guest = v.seats.find((s) => s.id === reveal.holder)?.bot;
   return (
     <div class="slip-wrap" role="dialog" aria-modal="false" aria-labelledby="slip-head">
       <article class="slip">
@@ -55,8 +61,9 @@ function Slip() {
         <p class="slip-text">{reveal.text}</p>
       </article>
       <div class="slip-actions">
+        {guest && <p class="hint">{seatName(reveal.holder)} is a house guest, so do this one for them.</p>}
         {mine || isHost.value || othersMay ? (
-          <button class="btn btn-primary btn-big" onClick={() => actions.next()} autoFocus={mine}>
+          <button class="btn btn-primary btn-big" ref={done} onClick={() => actions.next()}>
             {mine ? "Done. Start the music" : "Start the music"}
           </button>
         ) : (
@@ -99,7 +106,10 @@ export function Play() {
             <button class={`btn btn-primary btn-big pass-btn${hurry.value ? " hurry" : ""}`} onClick={passNow}>
               Pass it on
             </button>
-            <p class="hint">or flick the parcel. Space works too.</p>
+            <p class="hint">
+              <span class="touch-only">or flick the parcel</span>
+              <span class="pointer-only">or click the parcel, or press Space</span>
+            </p>
           </>
         )}
         {stoppedOnMe && (

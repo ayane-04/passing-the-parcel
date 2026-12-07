@@ -368,6 +368,7 @@ textarea {
 
 .solo-link {
   justify-self: start;
+  text-align: left;
   margin-top: -6px;
   color: rgba(246, 238, 223, 0.85);
 }
@@ -602,8 +603,9 @@ textarea {
 }
 
 .setting-row select {
-  width: auto;
-  max-width: 62%;
+  width: 62%;
+  min-width: 0;
+  flex: 0 1 62%;
 }
 
 .stepper {
@@ -696,7 +698,7 @@ textarea {
   gap: 6px;
   justify-items: center;
   padding: 18px 0 calc(64px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, rgba(22, 18, 28, 0), var(--night) 22px);
+  background: linear-gradient(to bottom, rgba(22, 18, 28, 0), var(--night) 14px);
 }
 
 .dock-links {
@@ -923,6 +925,14 @@ textarea {
   background: var(--tomato);
   color: #fff8ec;
   font-weight: 700;
+}
+
+.slip-wrap::before {
+  content: "";
+  position: fixed;
+  inset: -100vmax;
+  z-index: -1;
+  background: rgba(14, 10, 20, 0.5);
 }
 
 .slip-wrap {
@@ -1264,6 +1274,65 @@ textarea {
   100% {
     opacity: 0;
     transform: translate(var(--drift), 105vh) rotate(var(--spin));
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.pointer-only {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pointer-only {
+    display: inline;
+  }
+
+  .touch-only {
+    display: none;
+  }
+}
+
+.chip.warn {
+  cursor: default;
+}
+
+.chip.warn .link {
+  padding: 0;
+  font-weight: 700;
+}
+
+@media (max-width: 479px) {
+  .home,
+  .join {
+    max-height: 64vh;
+    max-height: 64dvh;
+    overflow-y: auto;
+    padding-top: 22px;
+  }
+
+  .wordmark {
+    font-size: clamp(2.5rem, 11.5vw, 3.4rem);
+  }
+
+  .lede {
+    margin-top: 10px;
+    font-size: 1rem;
+  }
+
+  .home-actions {
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .home-foot {
+    margin-top: 16px;
+  }
+
+  .join-title {
+    font-size: 2.1rem;
   }
 }
 

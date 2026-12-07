@@ -325,6 +325,7 @@ export function startDirector(): () => void {
         }
         if (event.from === me && event.auto) audio.value?.sfx("pass");
         if (event.to === me) {
+          say("It's on you. Pass it on.");
           audio.value?.sfx("catch");
           vibrate(15);
           stage.value?.nudge("catch");

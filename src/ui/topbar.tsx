@@ -27,9 +27,12 @@ export function TopBar() {
       </button>
       <div class="topbar-right">
         {status.value === "displaced" && (
-          <button class="chip warn" onClick={() => link.reclaim()}>
-            Open in another tab. Use it here
-          </button>
+          <span class="chip warn">
+            This seat is open in another tab.{" "}
+            <button class="link" onClick={() => link.reclaim()}>
+              Play here
+            </button>
+          </span>
         )}
         <button class="icon-btn" onClick={() => (muted.value = !muted.value)} aria-pressed={muted.value} aria-label="Mute sound">
           <SoundIcon off={muted.value} />
