@@ -17,13 +17,17 @@ function StageLayer() {
   useEffect(() => {
     let unmount: (() => void) | null = null;
     let cancelled = false;
-    void mountStage(ref.current as HTMLDivElement, reducedMotion.peek()).then((dispose) => {
-      if (cancelled) dispose();
-      else unmount = dispose;
-    });
+    const mount = () =>
+      void mountStage(ref.current as HTMLDivElement, reducedMotion.peek()).then((dispose) => {
+        if (cancelled) dispose();
+        else unmount = dispose;
+      });
+    const idle = "requestIdleCallback" in window ? requestIdleCallback(mount, { timeout: 1200 }) : setTimeout(mount, 200);
     const stopDirector = startDirector();
     return () => {
       cancelled = true;
+      if ("cancelIdleCallback" in window) cancelIdleCallback(idle as number);
+      else clearTimeout(idle);
       stopDirector();
       unmount?.();
     };
