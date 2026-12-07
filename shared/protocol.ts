@@ -103,7 +103,7 @@ export type ClientMessage =
 export type ErrorCode = "bad-message" | "no-table" | "table-full" | "rate-limited" | "bad-resume" | "busy";
 
 export type ServerMessage =
-  | { t: "hi"; now: number; city: string | null; v: number }
+  | { t: "hi"; now: number; city: string | null; region: string | null; v: number }
   | { t: "welcome"; you: { id: string; token: string }; view: TableView; now: number }
   | { t: "view"; view: TableView; now: number }
   | { t: "pass"; from: string; to: string; at: number; passes: number; km: number; auto: boolean }

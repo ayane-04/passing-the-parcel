@@ -88,7 +88,7 @@ export class Registry {
     return n;
   }
 
-  open(socket: Socket, place: Place, ip = ""): void {
+  open(socket: Socket, place: Place, ip = "", region: string | null = null): void {
     const now = Date.now();
     this.connections.set(socket, {
       socket,
@@ -102,7 +102,7 @@ export class Registry {
       failedJoins: [],
       warned: false,
     });
-    this.sendTo(socket, { t: "hi", now, city: place.city, v: PROTOCOL_VERSION });
+    this.sendTo(socket, { t: "hi", now, city: place.city, region, v: PROTOCOL_VERSION });
   }
 
   close(socket: Socket): void {

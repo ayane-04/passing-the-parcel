@@ -76,7 +76,8 @@ export default async (req: Request, context: Context) => {
     }
     const { socket, response } = upgradeWebSocket(req, { idleTimeout: 20 });
     const place = placeOf(context);
-    socket.onopen = () => registry.open(socket, place, context.ip);
+    const region = context.server?.region ?? null;
+    socket.onopen = () => registry.open(socket, place, context.ip, region);
     socket.onmessage = (event) => {
       if (typeof event.data === "string") registry.receive(socket, event.data).catch(() => undefined);
     };
