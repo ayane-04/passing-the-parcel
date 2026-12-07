@@ -578,7 +578,8 @@ textarea {
 .link-line {
   margin: 6px 0 10px;
   font-weight: 700;
-  word-break: break-all;
+  font-size: 0.92rem;
+  overflow-wrap: normal;
 }
 
 .layer-form {

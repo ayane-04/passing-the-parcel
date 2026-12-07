@@ -30,7 +30,13 @@ export function Invite({ code }: { code: string }) {
         </h2>
         <p class="muted">Scan the code, or open the link on each phone.</p>
         <p class="link-line">
-          {location.host}
+          {location.host.split(".").map((part, i) => (
+            <>
+              {i > 0 && "."}
+              {i > 0 && <wbr />}
+              {part}
+            </>
+          ))}
           <wbr />
           <span class="nowrap">/t/{code}</span>
         </p>
