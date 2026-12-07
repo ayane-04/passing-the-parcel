@@ -92,6 +92,7 @@ export default async (req: Request, context: Context) => {
         tables: registry.tableCount,
         players: registry.playerCount,
         region: context.server?.region ?? null,
+        deploy: context.deploy?.id ?? null,
         upSince: startedAt,
       },
       { headers: { "cache-control": "no-store" } },
