@@ -44,7 +44,7 @@ export const HOUSE_NOTES = [
   "Everyone calls you 'Your Highness' until the next layer comes off.",
   "You get the last bite of dessert. Guard it.",
   "You pick who sits where at the next family dinner.",
-  "Skip the next dare that lands on you. Keep this note as proof.",
+  "You can skip the next dare that lands on you.",
   "Make up a new rule for the rest of the game. Everyone follows it.",
-  "Pass this one on: the next person in line answers your question.",
+  "Pick a song. Everyone hums it together, badly.",
 ];
