@@ -380,7 +380,8 @@ export function startDirector(): () => void {
   document.addEventListener("visibilitychange", onVisible);
 
   void loadAudio().then((engine) => engine?.setMuted(muted.value));
-  // iOS only lets an AudioContext start inside the gesture itself, so unlock synchronously when the engine is already loaded.
+  // Browsers only let an AudioContext start inside a gesture that counts as user activation, which for touch is the
+  // end of the tap (pointerup, touchend, click), not pointerdown: https://html.spec.whatwg.org/multipage/interaction.html#activation-triggering-input-event
   const unlock = () => {
     const engine = audio.value;
     if (engine) {
@@ -389,14 +390,13 @@ export function startDirector(): () => void {
     }
     void loadAudio().then((loaded) => loaded?.unlock().then(syncMusic));
   };
-  window.addEventListener("pointerdown", unlock, { passive: true });
-  window.addEventListener("keydown", unlock);
+  const gestures = ["pointerup", "touchend", "click", "keydown"] as const;
+  for (const name of gestures) window.addEventListener(name, unlock, { passive: true });
 
   stops.push(() => {
     clearInterval(resync);
     document.removeEventListener("visibilitychange", onVisible);
-    window.removeEventListener("pointerdown", unlock);
-    window.removeEventListener("keydown", unlock);
+    for (const name of gestures) window.removeEventListener(name, unlock);
     clearHurry();
     clearPhaseTimers();
   });

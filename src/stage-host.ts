@@ -30,9 +30,7 @@ export async function loadAudio(): Promise<AudioEngine | null> {
   if (audio.value) return audio.value;
   if (!("AudioContext" in window)) return null;
   try {
-    const load = Object.values(import.meta.glob<typeof import("./audio/engine.ts")>("./audio/engine.ts"))[0];
-    if (!load) return null;
-    const { createAudioEngine } = await load();
+    const { createAudioEngine } = await import("./audio/engine.ts");
     audio.value = createAudioEngine();
   } catch {
     audio.value = null;
