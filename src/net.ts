@@ -9,6 +9,7 @@ interface ClockSample {
 
 const RETRY_STEPS = [300, 800, 1500, 3000, 6000];
 const PING_EVERY = 5000;
+const SILENCE_LIMIT = 15000;
 
 export class Link {
   status: LinkStatus = "connecting";
@@ -19,6 +20,7 @@ export class Link {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private samples: ClockSample[] = [];
   private offset = 0;
+  private lastHeard = 0;
   private readonly messageListeners = new Set<(msg: ServerMessage) => void>();
   private readonly statusListeners = new Set<(status: LinkStatus) => void>();
   private readonly openListeners = new Set<() => void>();
@@ -74,15 +76,18 @@ export class Link {
     const socket = new WebSocket(this.url);
     this.socket = socket;
     socket.onopen = () => {
-      this.attempt = 0;
       this.samples = [];
+      this.lastHeard = Date.now();
       this.setStatus("open");
       for (const listener of this.openListeners) listener();
       this.ping();
       setTimeout(() => this.ping(), 400);
       setTimeout(() => this.ping(), 1200);
       if (this.pingTimer) clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => this.ping(), PING_EVERY);
+      this.pingTimer = setInterval(() => {
+        if (Date.now() - this.lastHeard > SILENCE_LIMIT) socket.close();
+        else this.ping();
+      }, PING_EVERY);
     };
     socket.onmessage = (event) => {
       let msg: ServerMessage;
@@ -91,6 +96,8 @@ export class Link {
       } catch {
         return;
       }
+      this.lastHeard = Date.now();
+      if (msg.t === "hi") this.attempt = 0;
       if (msg.t === "pong") this.addSample(msg.c, msg.s);
       if (msg.t === "hi" || msg.t === "welcome" || msg.t === "view") this.seedOffset(msg.now);
       for (const listener of this.messageListeners) listener(msg);

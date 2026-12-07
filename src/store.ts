@@ -165,6 +165,13 @@ function handle(msg: ServerMessage): void {
       });
       return;
     case "err":
+      if (msg.code === "busy" && pending.value === "resume" && ticket.value) {
+        const saved = ticket.value;
+        setTimeout(() => {
+          if (ticket.value === saved && pending.value === "resume") link.send({ t: "resume", ...saved });
+        }, 1500);
+        return;
+      }
       if (msg.code === "no-table" || msg.code === "bad-resume") {
         const wasResuming = pending.value === "resume";
         batch(() => {
@@ -179,7 +186,7 @@ function handle(msg: ServerMessage): void {
         });
         return;
       }
-      if (msg.code === "table-full" || msg.code === "rate-limited") {
+      if (msg.code === "table-full" || msg.code === "rate-limited" || msg.code === "busy" || msg.code === "bad-message") {
         pending.value = null;
         problem.value = msg.msg;
       }
@@ -190,7 +197,10 @@ function handle(msg: ServerMessage): void {
 }
 
 link.onMessage(handle);
-link.onStatus((s) => (status.value = s));
+link.onStatus((s) => {
+  status.value = s;
+  if (s !== "open" && (pending.value === "create" || pending.value === "join")) pending.value = null;
+});
 link.onOpen(() => {
   const saved = ticket.value;
   if (saved) {

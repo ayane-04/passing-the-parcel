@@ -21,6 +21,7 @@ export const hurry = signal(false);
 const DRAMATIC_PAUSE_MS = 1000;
 const FOCUS_DELAY_MS = 550;
 const REFUSAL_WAIT_MS = 1600;
+const TEAR_AWAY_LIMIT_MS = 2500;
 
 let shownHolder: string | null = null;
 let lastPhase: Phase | null = null;
@@ -157,7 +158,8 @@ function beginTearAway(): void {
   const s = stage.value;
   if (!s || tearAway) return;
   papersLocked = true;
-  tearAway = s.tearAway().finally(() => {
+  const settled = new Promise<void>((resolve) => setTimeout(resolve, TEAR_AWAY_LIMIT_MS));
+  tearAway = Promise.race([s.tearAway(), settled]).finally(() => {
     papersLocked = false;
     applyPapers(s);
   });

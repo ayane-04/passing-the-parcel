@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { LIMITS } from "../../shared/protocol.ts";
+import { LIMITS, cleanText } from "../../shared/protocol.ts";
 import { actions, myCity, pending, problem, savedName, status } from "../store.ts";
 
 interface Props {
@@ -18,8 +18,12 @@ export function NameForm({ mode, code, solo = false, onBack }: Props) {
 
   const submit = (event: Event) => {
     event.preventDefault();
-    const clean = name.trim();
-    if (!clean || busy) return;
+    if (busy) return;
+    const clean = cleanText(name, LIMITS.name);
+    if (!clean) {
+      problem.value = "Pick a name with some letters in it.";
+      return;
+    }
     if (mode === "create") actions.create(clean, share && !!city, solo);
     else if (code) actions.join(code, clean, share && !!city);
   };
