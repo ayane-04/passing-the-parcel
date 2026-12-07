@@ -54,8 +54,8 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
       </ol>
       <h3>Who stops the music?</h3>
       <p>
-        The server does, so nobody can peek at a note or time their grab. It also makes sure everyone gets a turn before anyone gets a second one, and that nobody
-        unwraps a note they wrote, the way a good aunt would.
+        The server does, so nobody can peek at a note or time their grab. It also makes sure everyone gets a turn before anyone gets a second one, and hands you
+        someone else's note whenever there's one left, the way a good aunt would.
       </p>
       <h3>On your own?</h3>
       <p>House guests can fill the empty chairs. They pass the parcel along, but the music only ever stops on people.</p>
@@ -69,8 +69,8 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
       <LiveServer />
       <h3>Privacy</h3>
       <p>
-        There are no accounts. Names and notes only exist while the table is open, and tables are deleted ten minutes after the last person leaves. Your city is only
-        shown if you allow it.
+        There are no accounts. Names and notes only exist while the table is open, and tables are deleted ten minutes after the last person leaves. If the server
+        restarts mid-game, the table is saved for up to two hours so you can carry on. Your city is only shown if you allow it.
       </p>
     </Sheet>
   );

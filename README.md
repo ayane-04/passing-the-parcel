@@ -10,7 +10,7 @@ I made it for week 1 of Netlify Unwrapped (holiday games).
 
 The game is one long-running Netlify Server process ([netlify/server/index.ts](netlify/server/index.ts)). Each phone holds a WebSocket open to it, and the tables live in its memory.
 
-The parcel can only be in one place because only the server moves it. A phone asks to pass, the server checks it is actually holding the parcel, and then tells everyone where it went. The server also owns the music. It picks when the music stops, so nobody can time a grab, and it steers the stop the way a good aunt does at a birthday party: everyone gets a turn before anyone gets a second one, and nobody unwraps a note they wrote themselves. The notes and the prize stay in server memory until the moment they come out of the paper, so they are never in the page early.
+The parcel can only be in one place because only the server moves it. A phone asks to pass, the server checks it is actually holding the parcel, and then tells everyone where it went. The server also owns the music. It picks when the music stops, so nobody can time a grab, and it steers the stop the way a good aunt does at a birthday party: everyone gets a turn before anyone gets a second one, and nobody unwraps a note they wrote while someone else's is still inside. The notes and the prize stay on the server until the moment they come out of the paper, so they are never in the page early.
 
 Phones keep the music in step by measuring the server clock over the same socket, so the music stops at the same moment on every phone. The visitor's city comes from `context.geo` on the WebSocket upgrade, which is how the end screen can say the parcel travelled 6,700 km between Delhi and London.
 
