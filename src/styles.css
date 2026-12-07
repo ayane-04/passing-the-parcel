@@ -682,6 +682,13 @@ textarea {
   vertical-align: 2px;
 }
 
+.rules {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 0.95rem;
+  color: rgba(246, 238, 223, 0.82);
+}
+
 .dock-lobby {
   position: sticky;
   bottom: 0;

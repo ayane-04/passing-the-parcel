@@ -212,6 +212,9 @@ export function Lobby() {
   return (
     <main class="panel lobby" data-occlude="auto">
       <Invite code={v.code} />
+      <p class="rules">
+        When the parcel lands on you, pass it on. If the music stops while you're holding it, tear off a layer and read the note out loud.
+      </p>
       <MyLayer />
       {host && <HostSettings />}
       <People />
