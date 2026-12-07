@@ -176,6 +176,49 @@ test("tables nobody is connected to are not saved on shutdown", async () => {
   assert.equal(storeData.data.size, 0);
 });
 
+test("a store that fails says busy instead of throwing the seat away", async () => {
+  const broken: SnapshotStore = {
+    save: async () => undefined,
+    take: async () => {
+      throw new Error("blob store down");
+    },
+  };
+  const registry = new Registry(broken);
+  const a = new FakeSocket();
+  registry.open(a, here);
+  await send(registry, a, { t: "resume", code: "BCDF", id: "abc123def0", token: "x".repeat(32) });
+  assert.equal(a.last("err")?.code, "busy");
+});
+
+test("a join waiting on the store and a create right after it don't strand a seat", async () => {
+  const slow: SnapshotStore = {
+    save: async () => undefined,
+    take: () => new Promise((resolve) => setTimeout(() => resolve(null), 30)),
+  };
+  const registry = new Registry(slow);
+  const a = new FakeSocket();
+  registry.open(a, here);
+  const first = send(registry, a, { t: "join", code: "QQQQ", name: "Asha", city: false });
+  const second = send(registry, a, { t: "create", name: "Asha", city: false });
+  await Promise.all([first, second]);
+  assert.equal(registry.tableCount, 1);
+  assert.equal(registry.playerCount, 1);
+  assert.equal(a.view().seats.length, 1);
+});
+
+test("one address can only open so many tables an hour", async () => {
+  const registry = new Registry(null);
+  let refused = 0;
+  for (let i = 0; i < 22; i += 1) {
+    const s = new FakeSocket();
+    registry.open(s, here, "203.0.113.9");
+    await send(registry, s, { t: "create", name: `Host ${i}`, city: false });
+    if (s.last("err")?.code === "busy") refused += 1;
+  }
+  assert.equal(registry.tableCount, 20);
+  assert.equal(refused, 2);
+});
+
 test("junk and floods are rejected without breaking the connection", async () => {
   const registry = new Registry(null);
   const a = new FakeSocket();

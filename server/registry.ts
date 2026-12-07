@@ -1,5 +1,5 @@
-import { randomBytes, randomInt } from "node:crypto";
-import { PROTOCOL_VERSION, parseClientMessage, type ClientMessage, type ServerMessage } from "../shared/protocol.ts";
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { LIMITS, PROTOCOL_VERSION, parseClientMessage, type ClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import type { Place } from "./geo.ts";
 import { Table, type TableHost, type TableSnapshot } from "./table.ts";
 
@@ -13,28 +13,65 @@ export interface SnapshotStore {
   take(code: string): Promise<TableSnapshot | null>;
 }
 
+interface Bucket {
+  allowance: number;
+  refilledAt: number;
+}
+
 interface Connection {
   socket: Socket;
   place: Place;
+  ip: string;
   table: Table | null;
   seat: string | null;
-  allowance: number;
-  refilledAt: number;
-  failedJoins: number;
+  queue: Promise<void>;
+  messages: Bucket;
+  changes: Bucket;
+  failedJoins: number[];
   warned: boolean;
 }
 
 const CODE_LETTERS = "BCDFGHJKLMNPQRSTVWXZ";
 const IDLE_TABLE_MS = 10 * 60_000;
-const MESSAGES_PER_SECOND = 25;
-const BURST = 50;
-const MAX_FAILED_JOINS = 12;
+const MAX_TABLES = 1500;
+const TABLES_PER_IP_PER_HOUR = 20;
+const FAILED_JOINS_PER_MINUTE = 12;
+const STORE_TIMEOUT_MS = 4000;
+const CHANGES = new Set<ClientMessage["t"]>(["rename", "city", "wrap", "settings", "guest", "start", "again"]);
 const nowhere: Place = { city: null, lat: null, lon: null };
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("base64url");
+
+function take(bucket: Bucket, perSecond: number, burst: number): boolean {
+  const now = Date.now();
+  bucket.allowance = Math.min(burst, bucket.allowance + ((now - bucket.refilledAt) / 1000) * perSecond);
+  bucket.refilledAt = now;
+  if (bucket.allowance < 1) return false;
+  bucket.allowance -= 1;
+  return true;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed out")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 export class Registry {
   private readonly tables = new Map<string, Table>();
   private readonly restoring = new Map<string, Promise<Table | null>>();
   private readonly connections = new Map<Socket, Connection>();
+  private readonly createdBy = new Map<string, number[]>();
   private readonly store: SnapshotStore | null;
 
   constructor(store: SnapshotStore | null) {
@@ -51,18 +88,21 @@ export class Registry {
     return n;
   }
 
-  open(socket: Socket, place: Place): void {
+  open(socket: Socket, place: Place, ip = ""): void {
+    const now = Date.now();
     this.connections.set(socket, {
       socket,
       place,
+      ip,
       table: null,
       seat: null,
-      allowance: BURST,
-      refilledAt: Date.now(),
-      failedJoins: 0,
+      queue: Promise.resolve(),
+      messages: { allowance: 50, refilledAt: now },
+      changes: { allowance: 12, refilledAt: now },
+      failedJoins: [],
       warned: false,
     });
-    this.sendTo(socket, { t: "hi", now: Date.now(), city: place.city, v: PROTOCOL_VERSION });
+    this.sendTo(socket, { t: "hi", now, city: place.city, v: PROTOCOL_VERSION });
   }
 
   close(socket: Socket): void {
@@ -73,32 +113,17 @@ export class Registry {
     conn.table.disconnect(conn.seat);
   }
 
-  async receive(socket: Socket, raw: string): Promise<void> {
+  receive(socket: Socket, raw: string): Promise<void> {
     const conn = this.connections.get(socket);
-    if (!conn) return;
-    if (!this.withinRate(conn)) {
+    if (!conn) return Promise.resolve();
+    if (!take(conn.messages, 25, 50)) {
       if (!conn.warned) this.sendTo(socket, { t: "err", code: "rate-limited", msg: "Slow down a little." });
       conn.warned = true;
-      return;
+      return conn.queue;
     }
-    const msg = parseClientMessage(raw);
-    if (!msg) {
-      this.sendTo(socket, { t: "err", code: "bad-message", msg: "That message didn't make sense." });
-      return;
-    }
-    if (msg.t === "ping") {
-      this.sendTo(socket, { t: "pong", c: msg.c, s: Date.now() });
-      return;
-    }
-    if (msg.t === "create" || msg.t === "join" || msg.t === "resume") {
-      await this.seat(conn, msg);
-      return;
-    }
-    if (!conn.table || !conn.seat) {
-      this.sendTo(socket, { t: "err", code: "no-table", msg: "You're not at a table yet." });
-      return;
-    }
-    this.act(conn, conn.table, conn.seat, msg);
+    conn.warned = false;
+    conn.queue = conn.queue.then(() => this.handle(conn, raw)).catch(() => undefined);
+    return conn.queue;
   }
 
   sweep(now = Date.now()): void {
@@ -107,6 +132,11 @@ export class Registry {
         table.dispose();
         this.tables.delete(code);
       }
+    }
+    for (const [ip, times] of this.createdBy) {
+      const recent = times.filter((t) => now - t < 3_600_000);
+      if (recent.length) this.createdBy.set(ip, recent);
+      else this.createdBy.delete(ip);
     }
   }
 
@@ -125,28 +155,69 @@ export class Registry {
     for (const socket of this.connections.keys()) socket.close(code, reason);
   }
 
+  private async handle(conn: Connection, raw: string): Promise<void> {
+    if (!this.connections.has(conn.socket)) return;
+    const msg = parseClientMessage(raw);
+    if (!msg) {
+      this.sendTo(conn.socket, { t: "err", code: "bad-message", msg: "That message didn't make sense." });
+      return;
+    }
+    if (msg.t === "ping") {
+      this.sendTo(conn.socket, { t: "pong", c: msg.c, s: Date.now() });
+      return;
+    }
+    if (CHANGES.has(msg.t) && !take(conn.changes, 6, 12)) {
+      this.sendTo(conn.socket, { t: "err", code: "rate-limited", msg: "Slow down a little." });
+      return;
+    }
+    if (msg.t === "create" || msg.t === "join" || msg.t === "resume") {
+      await this.seat(conn, msg);
+      return;
+    }
+    if (!conn.table || !conn.seat) {
+      this.sendTo(conn.socket, { t: "err", code: "no-table", msg: "You're not at a table yet." });
+      return;
+    }
+    this.act(conn, conn.table, conn.seat, msg);
+  }
+
   private async seat(conn: Connection, msg: Extract<ClientMessage, { t: "create" | "join" | "resume" }>): Promise<void> {
-    if (conn.failedJoins >= MAX_FAILED_JOINS) {
+    const now = Date.now();
+    conn.failedJoins = conn.failedJoins.filter((t) => now - t < 60_000);
+    if (msg.t !== "create" && conn.failedJoins.length >= FAILED_JOINS_PER_MINUTE) {
       this.sendTo(conn.socket, { t: "err", code: "rate-limited", msg: "Too many wrong codes. Wait a minute and try again." });
       return;
     }
     if (conn.table && conn.seat) this.detach(conn);
 
     if (msg.t === "create") {
-      const table = this.createTable();
-      this.attach(conn, table, msg.name, msg.city ? conn.place : nowhere);
+      const recent = (this.createdBy.get(conn.ip) ?? []).filter((t) => now - t < 3_600_000);
+      if (this.tables.size >= MAX_TABLES || (conn.ip && recent.length >= TABLES_PER_IP_PER_HOUR)) {
+        this.sendTo(conn.socket, { t: "err", code: "busy", msg: "Too many tables are open right now. Try again in a little while." });
+        return;
+      }
+      recent.push(now);
+      if (conn.ip) this.createdBy.set(conn.ip, recent);
+      this.attach(conn, this.createTable(), msg.name, msg.city ? conn.place : nowhere);
       return;
     }
 
-    const table = await this.findTable(msg.code);
+    let table: Table | null;
+    try {
+      table = await this.findTable(msg.code);
+    } catch {
+      this.sendTo(conn.socket, { t: "err", code: "busy", msg: "The server is catching its breath. Trying again…" });
+      return;
+    }
+    if (!this.connections.has(conn.socket)) return;
     if (!table) {
-      conn.failedJoins += 1;
+      conn.failedJoins.push(Date.now());
       this.sendTo(conn.socket, { t: "err", code: "no-table", msg: "There's no table with that code." });
       return;
     }
 
     if (msg.t === "join") {
-      if (table.size >= 10) {
+      if (table.size >= LIMITS.seats) {
         this.sendTo(conn.socket, { t: "err", code: "table-full", msg: "That table is full." });
         return;
       }
@@ -154,8 +225,8 @@ export class Registry {
       return;
     }
 
-    if (!table.checkToken(msg.id, msg.token)) {
-      conn.failedJoins += 1;
+    if (!table.checkToken(msg.id, hashToken(msg.token))) {
+      conn.failedJoins.push(Date.now());
       this.sendTo(conn.socket, { t: "err", code: "bad-resume", msg: "That seat isn't yours any more." });
       return;
     }
@@ -175,11 +246,11 @@ export class Registry {
   }
 
   private attach(conn: Connection, table: Table, name: string, place: Place): void {
-    const id = this.makeId();
+    const id = randomBytes(8).toString("hex").slice(0, 10);
     const token = randomBytes(24).toString("base64url");
     conn.table = table;
     conn.seat = id;
-    const seat = table.addPlayer(name, place, id, token);
+    const seat = table.addPlayer(name, place, id, hashToken(token));
     if (!seat) {
       conn.table = null;
       conn.seat = null;
@@ -241,21 +312,19 @@ export class Registry {
     }
   }
 
-  private async findTable(code: string): Promise<Table | null> {
+  private findTable(code: string): Promise<Table | null> {
     const live = this.tables.get(code);
-    if (live) return live;
-    if (!this.store) return null;
+    if (live) return Promise.resolve(live);
+    if (!this.store) return Promise.resolve(null);
     let pending = this.restoring.get(code);
     if (!pending) {
-      pending = this.store
-        .take(code)
+      pending = withTimeout(this.store.take(code), STORE_TIMEOUT_MS)
         .then((snap) => {
           if (!snap || this.tables.has(code)) return this.tables.get(code) ?? null;
           const table = Table.restore(snap, this.hostFor(code));
           this.tables.set(code, table);
           return table;
         })
-        .catch(() => null)
         .finally(() => this.restoring.delete(code));
       this.restoring.set(code, pending);
     }
@@ -278,11 +347,6 @@ export class Registry {
       random: () => Math.random(),
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-      send: (seatId, msg) => {
-        const table = this.tables.get(code);
-        const socket = table ? this.socketFor(table, seatId) : null;
-        if (socket) this.sendTo(socket, msg);
-      },
       broadcast: (msg, exceptSeatId) => {
         const table = this.tables.get(code);
         if (!table) return;
@@ -301,16 +365,6 @@ export class Registry {
     return null;
   }
 
-  private withinRate(conn: Connection): boolean {
-    const now = Date.now();
-    conn.allowance = Math.min(BURST, conn.allowance + ((now - conn.refilledAt) / 1000) * MESSAGES_PER_SECOND);
-    conn.refilledAt = now;
-    if (conn.allowance < 1) return false;
-    conn.allowance -= 1;
-    conn.warned = false;
-    return true;
-  }
-
   private sendTo(socket: Socket, msg: ServerMessage): void {
     this.sendRaw(socket, JSON.stringify(msg));
   }
@@ -321,9 +375,5 @@ export class Registry {
     } catch {
       this.close(socket);
     }
-  }
-
-  private makeId(): string {
-    return randomBytes(8).toString("hex").slice(0, 10);
   }
 }

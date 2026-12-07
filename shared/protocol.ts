@@ -100,13 +100,7 @@ export type ClientMessage =
   | { t: "react"; e: Reaction }
   | { t: "ping"; c: number };
 
-export type ErrorCode =
-  | "bad-message"
-  | "no-table"
-  | "table-full"
-  | "not-allowed"
-  | "rate-limited"
-  | "bad-resume";
+export type ErrorCode = "bad-message" | "no-table" | "table-full" | "rate-limited" | "bad-resume" | "busy";
 
 export type ServerMessage =
   | { t: "hi"; now: number; city: string | null; v: number }
